@@ -450,21 +450,23 @@ export const FullEffectCardFace = memo(function FullEffectCardFace({
 
   return (
     <div
-      className="card-effect-shape flex h-full w-full flex-col justify-between overflow-hidden text-slate-900"
+      className={`card-effect-shape relative flex h-full w-full flex-col justify-between overflow-hidden text-slate-900 ${
+        armed ? "border-[3px] border-amber-400" : "border border-slate-900/15"
+      }`}
       style={{ backgroundColor: accent.bg }}
     >
       {/* Distinct Effect Ribbon */}
       <div
         className="flex items-center justify-between gap-1 px-3 py-1.5 text-white"
-        style={{ backgroundColor: accent.text }}
+        style={{ backgroundColor: armed ? "#0f172a" : accent.text }}
       >
         <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider">
           <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
           Effect · {card.badge}
         </span>
         {armed ? (
-          <span className="flex items-center gap-0.5 rounded bg-white px-1.5 py-0.5 text-[10px] font-black uppercase text-slate-900">
-            <Check className="h-3 w-3" aria-hidden="true" />
+          <span className="flex items-center gap-0.5 rounded bg-amber-300 px-1.5 py-0.5 text-[10px] font-black uppercase text-slate-950">
+            <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />
             Armed
           </span>
         ) : shortcutLabel ? (
@@ -527,19 +529,30 @@ export const PhoneFanRestFace = memo(function PhoneFanRestFace({
     const accent = getEffectAccent(card.kind);
     return (
       <div
-        className="card-effect-shape flex h-full w-full flex-col items-center justify-between overflow-hidden px-1.5 py-2 text-center"
+        className={`card-effect-shape flex h-full w-full flex-col items-center justify-between overflow-hidden px-1.5 py-1.5 text-center ${
+          armed ? "border-[3px] border-amber-400" : "border border-slate-900/15"
+        }`}
         style={{ backgroundColor: accent.bg }}
       >
         <span
           className="flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white"
-          style={{ backgroundColor: accent.text }}
+          style={{ backgroundColor: armed ? "#0f172a" : accent.text }}
         >
-          <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-          FX
+          {armed ? (
+            <>
+              <Check className="h-2.5 w-2.5 shrink-0 stroke-[3] text-amber-300" aria-hidden="true" />
+              <span className="text-amber-300">Armed</span>
+            </>
+          ) : (
+            <>
+              <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              FX
+            </>
+          )}
         </span>
 
         <div
-          className="flex h-9 w-9 items-center justify-center rounded-xl border bg-white"
+          className="flex h-8 w-8 items-center justify-center rounded-xl border bg-white"
           style={{ borderColor: accent.border }}
         >
           <EffectIllustration kind={card.kind} color={accent.text} className="h-5 w-5" />
@@ -549,14 +562,6 @@ export const PhoneFanRestFace = memo(function PhoneFanRestFace({
           <div className="truncate text-[11px] font-black leading-tight text-slate-900">
             {card.name}
           </div>
-          {armed && (
-            <div
-              className="mt-0.5 text-[9px] font-black uppercase"
-              style={{ color: accent.text }}
-            >
-              Armed
-            </div>
-          )}
         </div>
       </div>
     );

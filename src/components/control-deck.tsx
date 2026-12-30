@@ -555,13 +555,19 @@ export function ControlDeck({
                     zIndex: isInspected ? 30 : isSelected || isArmed ? 20 : 10 + idx,
                   }}
                   className={`card-no-select relative -mx-1.5 h-[106px] w-[76px] shrink-0 select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
-                    card.cardType === "effect" ? "card-effect-shape" : "rounded-xl"
+                    card.cardType === "effect"
+                      ? isArmed
+                        ? "card-effect-selected"
+                        : "drop-shadow-md"
+                      : "rounded-xl"
                   } ${
-                    isSelected || isArmed
-                      ? "ring-2 ring-amber-300 shadow-[0_8px_22px_rgba(16,185,129,0.55)]"
-                      : isInspected
-                        ? "ring-2 ring-white shadow-xl"
-                        : "shadow-lg ring-1 ring-black/35"
+                    card.cardType === "disc"
+                      ? isSelected
+                        ? "ring-2 ring-amber-300 shadow-[0_8px_22px_rgba(16,185,129,0.55)]"
+                        : isInspected
+                          ? "ring-2 ring-white shadow-xl"
+                          : "shadow-lg ring-1 ring-black/35"
+                      : ""
                   }`}
                 >
                   <PhoneFanRestFace card={card} selected={isSelected} armed={isArmed} />
@@ -598,13 +604,17 @@ export function ControlDeck({
                   aria-pressed={isSelected || isArmed}
                   aria-label={getCardAriaLabel(card, idx, isSelected, isArmed)}
                   className={`card-no-select group relative h-[204px] w-full text-left select-none transition duration-150 ease-out active:scale-[0.98] disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 focus-visible:outline-none ${
-                    card.cardType === "effect" ? "card-effect-shape" : "rounded-2xl"
+                    card.cardType === "effect"
+                      ? isArmed
+                        ? "card-effect-selected -translate-y-1"
+                        : "drop-shadow-lg hover:-translate-y-1"
+                      : "rounded-2xl"
                   } ${
-                    isSelected
-                      ? "ring-2 ring-amber-300 shadow-[0_0_0_2px_rgba(16,185,129,0.9),0_12px_28px_rgba(6,78,59,0.65)]"
-                      : isArmed
-                        ? "ring-2 ring-amber-300 shadow-[0_10px_24px_rgba(99,102,241,0.55)]"
+                    card.cardType === "disc"
+                      ? isSelected
+                        ? "ring-2 ring-amber-300 shadow-[0_0_0_2px_rgba(16,185,129,0.9),0_12px_28px_rgba(6,78,59,0.65)]"
                         : "shadow-lg ring-1 ring-white/25 hover:-translate-y-1 hover:ring-emerald-300"
+                      : ""
                   }`}
                 >
                   {card.cardType === "disc" ? (

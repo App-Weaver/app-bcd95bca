@@ -39,8 +39,44 @@ type HoleMapProps = {
 };
 
 const ZOOM_IN_NOTCH = 1.22;
+const MIN_ZOOM = 0.45;
+const MAX_ZOOM = 4.2;
 const AIM_DRAG_DEADZONE_PX = 6;
 const AIM_DRAG_SENSITIVITY_PX = 240;
+
+function samplePathByArcLength(
+  path: Point[],
+  t: number,
+): { pos: Point; trail: Point[] } {
+  if (path.length === 0) return { pos: { x: 0, y: 0 }, trail: [] };
+  if (path.length === 1 || t <= 0) return { pos: path[0], trail: [path[0]] };
+  if (t >= 1) return { pos: path[path.length - 1], trail: path };
+
+  const cumLen: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < path.length; i += 1) {
+    total += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+    cumLen.push(total);
+  }
+  if (total <= 0.001) return { pos: path[path.length - 1], trail: path };
+
+  const targetLen = t * total;
+  let segIdx = 0;
+  while (segIdx < cumLen.length - 2 && cumLen[segIdx + 1] < targetLen) {
+    segIdx += 1;
+  }
+  const segStart = cumLen[segIdx];
+  const segEnd = cumLen[segIdx + 1];
+  const segLen = Math.max(0.0001, segEnd - segStart);
+  const frac = Math.max(0, Math.min(1, (targetLen - segStart) / segLen));
+  const p0 = path[segIdx];
+  const p1 = path[segIdx + 1];
+  const pos: Point = {
+    x: p0.x + (p1.x - p0.x) * frac,
+    y: p0.y + (p1.y - p0.y) * frac,
+  };
+  return { pos, trail: [...path.slice(0, segIdx + 1), pos] };
+}
 
 const SURFACE_BADGE: Record<SurfaceKind, { label: string; color: string; bg: string }> = {
   tee: { label: "TEE", color: "#166534", bg: "#dcfce7" },
@@ -106,19 +142,25 @@ export function HoleMap({
   const animStateRef = useRef<{
     active: boolean;
     startedAt: number;
+    startedWallAt: number;
     hitStopUntil: number;
     impactTriggered: boolean;
     throwData: ResolvedThrow | null;
   }>({
     active: false,
     startedAt: 0,
+    startedWallAt: 0,
     hitStopUntil: 0,
     impactTriggered: false,
     throwData: null,
   });
+  const finishTimeoutRef = useRef<number | null>(null);
+
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ lastDist: number; lastMidX: number; lastMidY: number } | null>(null);
 
   const pointerRef = useRef<{
-    mode: "none" | "pan" | "aim";
+    mode: "none" | "pan" | "aim" | "pinch";
     pointerId: number | null;
     startX: number;
     startY: number;
@@ -283,7 +325,45 @@ export function HoleMap({
     }
   }, []);
 
+  const skipFlight = useCallback(() => {
+    const anim = animStateRef.current;
+    if (!anim.active || !anim.throwData) return;
+    if (performance.now() - anim.startedWallAt < 80) return;
+
+    if (finishTimeoutRef.current !== null) {
+      window.clearTimeout(finishTimeoutRef.current);
+      finishTimeoutRef.current = null;
+    }
+    const landing = anim.throwData.nextDiscPos;
+    anim.active = false;
+    anim.impactTriggered = true;
+    anim.throwData = null;
+    const cam = cameraRef.current;
+    const clamped = clampCamera(landing.x, landing.y, cam.targetZoom, size.w);
+    cam.targetCx = clamped.cx;
+    cam.targetCy = clamped.cy;
+    onThrowAnimationComplete();
+  }, [clampCamera, onThrowAnimationComplete, size.w]);
+
+  // Allow any keypress during an active disc flight to skip directly to the resolved landing
   useEffect(() => {
+    if (!animatingThrow) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!animStateRef.current.active) return;
+      if (performance.now() - animStateRef.current.startedWallAt < 80) return;
+      e.preventDefault();
+      skipFlight();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [animatingThrow, skipFlight]);
+
+  useEffect(() => {
+    if (finishTimeoutRef.current !== null) {
+      window.clearTimeout(finishTimeoutRef.current);
+      finishTimeoutRef.current = null;
+    }
     if (!animatingThrow) {
       animStateRef.current.active = false;
       animStateRef.current.throwData = null;
@@ -296,6 +376,7 @@ export function HoleMap({
     animStateRef.current = {
       active: true,
       startedAt: 0,
+      startedWallAt: performance.now(),
       hitStopUntil: 0,
       impactTriggered: false,
       throwData: animatingThrow,
@@ -345,12 +426,13 @@ export function HoleMap({
 
       let liveDiscPos: Point = discPos;
       let liveTrail: Point[] = [];
+      let discLift = 0;
       const anim = animStateRef.current;
 
       if (anim.active && anim.throwData) {
         const td = anim.throwData;
         const fullPath = [...td.flightPoints, ...td.rollPoints];
-        const durationMs = Math.min(920, Math.max(460, td.distanceTraveledFt * 2.4));
+        const durationMs = Math.min(1150, Math.max(520, 420 + td.distanceTraveledFt * 2.5));
 
         if (anim.startedAt === 0) {
           anim.startedAt = now;
@@ -359,19 +441,24 @@ export function HoleMap({
           const endIdx = fullPath.length - 1;
           liveDiscPos = fullPath[endIdx];
           liveTrail = fullPath;
+          discLift = 0;
         } else {
           const elapsed = Math.max(0, now - anim.startedAt);
           const rawT = Math.max(0, Math.min(1, elapsed / durationMs));
-          const easedT = Math.max(0, Math.min(1, 1 - Math.pow(1 - rawT, 2.4)));
-          const floatIdx = easedT * (fullPath.length - 1);
-          const idx0 = Math.max(0, Math.min(fullPath.length - 1, Math.floor(floatIdx)));
-          const idx1 = Math.min(fullPath.length - 1, idx0 + 1);
-          const frac = Math.max(0, Math.min(1, floatIdx - idx0));
-          liveDiscPos = {
-            x: fullPath[idx0].x + (fullPath[idx1].x - fullPath[idx0].x) * frac,
-            y: fullPath[idx0].y + (fullPath[idx1].y - fullPath[idx0].y) * frac,
-          };
-          liveTrail = [...fullPath.slice(0, idx0 + 1), liveDiscPos];
+          const easedT = Math.max(0, Math.min(1, 1 - Math.pow(1 - rawT, 2.5)));
+          const sampled = samplePathByArcLength(fullPath, easedT);
+          liveDiscPos = sampled.pos;
+          liveTrail = sampled.trail;
+
+          // Subtle mid-air elevation arc during flight (settles to 0 on landing/roll)
+          const flightShare =
+            td.rollPoints.length > 0
+              ? td.flightPoints.length / Math.max(1, fullPath.length)
+              : 1;
+          if (easedT < flightShare && flightShare > 0) {
+            const airT = easedT / flightShare;
+            discLift = Math.sin(airT * Math.PI);
+          }
 
           cam.targetCx = liveDiscPos.x;
           cam.targetCy = liveDiscPos.y;
@@ -398,10 +485,11 @@ export function HoleMap({
             } else {
               spawnBurst(td.landingPoint, td.outcome === "fairway" ? "#86efac" : "#fde047", 8, 1.8);
             }
-            window.setTimeout(() => {
+            finishTimeoutRef.current = window.setTimeout(() => {
+              finishTimeoutRef.current = null;
               animStateRef.current.active = false;
               onThrowAnimationComplete();
-            }, td.outcome === "chains" || td.outcome === "tree_hit" ? 200 : 120);
+            }, td.outcome === "chains" || td.outcome === "tree_hit" ? 180 : 100);
           }
         }
       }
@@ -795,14 +883,32 @@ export function HoleMap({
         ctx.stroke();
       }
 
-      // 12. Player's Disc
+      // 12. Player's Disc (with subtle airborne shadow & scale lift during flight)
+      if (discLift > 0.04) {
+        ctx.beginPath();
+        ctx.ellipse(
+          liveDiscPos.x + discLift * 4,
+          liveDiscPos.y + discLift * 9,
+          6.5 + discLift * 1.5,
+          4.5 + discLift * 0.8,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fillStyle = `rgba(2, 6, 23, ${0.28 * (1 - discLift * 0.35)})`;
+        ctx.fill();
+      }
+
+      const discVisualY = liveDiscPos.y - discLift * 7;
+      const discScale = 1 + discLift * 0.22;
+
       ctx.beginPath();
-      ctx.arc(liveDiscPos.x, liveDiscPos.y, 10, 0, Math.PI * 2);
+      ctx.arc(liveDiscPos.x, discVisualY, 10 * discScale, 0, Math.PI * 2);
       ctx.fillStyle = "rgba(255,255,255,0.28)";
       ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(liveDiscPos.x, liveDiscPos.y, 6.5, 0, Math.PI * 2);
+      ctx.arc(liveDiscPos.x, discVisualY, 6.5 * discScale, 0, Math.PI * 2);
       ctx.fillStyle = "#f97316";
       ctx.fill();
       ctx.strokeStyle = "#ffffff";
@@ -854,14 +960,38 @@ export function HoleMap({
   ]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // Tap/click during an active disc flight skips immediately to the resolved landing
+    if (animStateRef.current.active && activePointersRef.current.size === 0) {
+      skipFlight();
+      return;
+    }
+
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
 
+    e.currentTarget.setPointerCapture(e.pointerId);
+    activePointersRef.current.set(e.pointerId, { x: sx, y: sy });
+
+    // Two-finger gesture -> enter pinch-to-zoom without rotating aim or shifting pan
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist0 = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      pinchRef.current = {
+        lastDist: dist0,
+        lastMidX: (pts[0].x + pts[1].x) / 2,
+        lastMidY: (pts[0].y + pts[1].y) / 2,
+      };
+      pointerRef.current.mode = "pinch";
+      pointerRef.current.pointerId = null;
+      return;
+    }
+
+    if (activePointersRef.current.size > 2) return;
+
     const handleScreen = worldToScreen(getAimHandleWorld().x, getAimHandleWorld().y);
     const nearAimHandle = Math.hypot(sx - handleScreen.x, sy - handleScreen.y) <= 34;
 
-    e.currentTarget.setPointerCapture(e.pointerId);
     pointerRef.current = {
       mode: nearAimHandle && !animatingThrow ? "aim" : "pan",
       pointerId: e.pointerId,
@@ -875,11 +1005,47 @@ export function HoleMap({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const ptr = pointerRef.current;
-    if (ptr.mode === "none" || ptr.pointerId !== e.pointerId) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
+
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: sx, y: sy });
+    }
+
+    const ptr = pointerRef.current;
+    if (ptr.mode === "pinch" && activePointersRef.current.size >= 2 && pinchRef.current) {
+      const pts = Array.from(activePointersRef.current.values());
+      const newDist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+      const newMidX = (pts[0].x + pts[1].x) / 2;
+      const newMidY = (pts[0].y + pts[1].y) / 2;
+      const prev = pinchRef.current;
+
+      const cam = cameraRef.current;
+      const cyScreen = safeCenterY(size.h);
+      const scale = newDist / Math.max(1, prev.lastDist);
+      const oldZoom = cam.targetZoom;
+      const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, oldZoom * scale));
+
+      // Zoom around the midpoint between the two fingers
+      const worldMidX = (prev.lastMidX - size.w / 2) / oldZoom + cam.targetCx;
+      const worldMidY = (prev.lastMidY - cyScreen) / oldZoom + cam.targetCy;
+      const desiredCx = worldMidX - (newMidX - size.w / 2) / nextZoom;
+      const desiredCy = worldMidY - (newMidY - cyScreen) / nextZoom;
+      const clamped = clampCamera(desiredCx, desiredCy, nextZoom, size.w);
+
+      cam.targetZoom = nextZoom;
+      cam.targetCx = clamped.cx;
+      cam.targetCy = clamped.cy;
+      cam.zoom = nextZoom;
+      cam.cx = clamped.cx;
+      cam.cy = clamped.cy;
+
+      pinchRef.current = { lastDist: newDist, lastMidX: newMidX, lastMidY: newMidY };
+      return;
+    }
+
+    if (ptr.mode === "none" || ptr.pointerId !== e.pointerId) return;
 
     if (ptr.mode === "aim") {
       if (!ptr.hasDragged) {
@@ -921,6 +1087,17 @@ export function HoleMap({
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+
+    if (pointerRef.current.mode === "pinch") {
+      if (activePointersRef.current.size < 2) {
+        pinchRef.current = null;
+        pointerRef.current.mode = "none";
+        pointerRef.current.pointerId = null;
+      }
+      return;
+    }
+
     if (pointerRef.current.pointerId === e.pointerId) {
       pointerRef.current.mode = "none";
       pointerRef.current.pointerId = null;
@@ -931,8 +1108,25 @@ export function HoleMap({
     e.preventDefault();
     const cam = cameraRef.current;
     if (e.ctrlKey || e.metaKey) {
-      const factor = e.deltaY < 0 ? 1.12 : 0.89;
-      cam.targetZoom = Math.max(0.65, Math.min(4.2, cam.targetZoom * factor));
+      // Trackpad pinch-to-zoom around cursor position, clamped to the same zoom limits
+      const rect = e.currentTarget.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const cyScreen = safeCenterY(size.h);
+      const oldZoom = cam.targetZoom;
+      const factor = Math.exp(-e.deltaY * 0.008);
+      const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, oldZoom * factor));
+      const worldX = (sx - size.w / 2) / oldZoom + cam.targetCx;
+      const worldY = (sy - cyScreen) / oldZoom + cam.targetCy;
+      const next = clampCamera(
+        worldX - (sx - size.w / 2) / nextZoom,
+        worldY - (sy - cyScreen) / nextZoom,
+        nextZoom,
+        size.w,
+      );
+      cam.targetZoom = nextZoom;
+      cam.targetCx = next.cx;
+      cam.targetCy = next.cy;
     } else {
       // Natural vertical/horizontal scrolling along the full-width hole map
       const next = clampCamera(
@@ -948,7 +1142,7 @@ export function HoleMap({
 
   const adjustZoom = (mult: number) => {
     const cam = cameraRef.current;
-    cam.targetZoom = Math.max(0.45, Math.min(4.2, cam.targetZoom * mult));
+    cam.targetZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cam.targetZoom * mult));
     const next = clampCamera(cam.targetCx, cam.targetCy, cam.targetZoom, size.w);
     cam.targetCx = next.cx;
     cam.targetCy = next.cy;
