@@ -306,6 +306,8 @@ export const DiscCardFace = memo(function DiscCardFace({
 
   return (
     <div
+      data-card-kind="disc"
+      data-card-id={card.id}
       data-selected={selected ? "true" : "false"}
       style={{ "--fan-angle": `${fanAngleDeg}deg` } as React.CSSProperties}
       className={`tcg-hand-card group relative flex aspect-[5/7] w-[86px] shrink-0 flex-col rounded-xl border-2 bg-[#fdfcf8] shadow-xl transition-all duration-200 ease-out sm:w-[116px] md:w-[126px] ${
@@ -314,24 +316,17 @@ export const DiscCardFace = memo(function DiscCardFace({
           : "z-10 border-stone-300/95 hover:z-30 hover:-translate-y-3 hover:scale-[1.04] hover:border-emerald-400 focus-within:z-35 focus-within:-translate-y-4 focus-within:scale-[1.06]"
       }`}
     >
-      {/* Top TCG card header ribbon */}
+      {/* Card Title Bar — only the card title sits above the image */}
       <div
-        className="flex items-center justify-between gap-0.5 rounded-t-[10px] px-1.5 py-1"
+        className="flex items-center justify-between gap-1 rounded-t-[10px] px-1.5 py-1 pr-6 sm:px-2 sm:pr-7"
         style={{ backgroundColor: discMeta.bg, borderBottom: `1px solid ${discMeta.border}` }}
       >
-        <span
-          className="flex items-center gap-0.5 text-[8px] font-black uppercase tracking-tight sm:gap-1 sm:text-[9px]"
-          style={{ color: discMeta.color }}
-        >
-          <DiscShapeBadge type={card.discType} color={discMeta.color} />
-          <span className="truncate">{discMeta.short}</span>
-        </span>
-        <span className="rounded bg-white/80 px-1 text-[8px] font-mono font-bold text-slate-500 sm:text-[9px]">
-          {shortcutLabel}
+        <span className="truncate text-[10px] font-black leading-tight text-slate-900 sm:text-[11px]">
+          {card.shortName}
         </span>
       </div>
 
-      {/* Selectable TCG Card Body */}
+      {/* Selectable TCG Card Body: Image directly under title, all other text below image */}
       <button
         ref={buttonRef}
         type="button"
@@ -343,11 +338,32 @@ export const DiscCardFace = memo(function DiscCardFace({
         title={`${card.shortName} (${card.name}): ${card.tooltip}`}
         className="flex flex-1 flex-col justify-between gap-1 rounded-b-[10px] p-1.5 text-left disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-1 focus-visible:outline-none sm:p-2"
       >
-        <div>
-          <div className="truncate text-[10px] font-black leading-tight text-slate-900 sm:text-[11px]">
-            {card.shortName}
+        {/* Static characteristic flight path art box directly under the card title */}
+        <FlightDiagram
+          throwType={card.throwType}
+          curveFt={card.curveFt}
+          rollFt={card.rollFt}
+          variabilityFt={card.variabilityFt}
+          canPutt={card.canPutt}
+          accentColor={discMeta.color}
+        />
+
+        {/* All other card text below the image */}
+        <div className="flex flex-col gap-0.5 rounded-md bg-stone-100/90 px-1.5 py-1">
+          <div className="flex items-center justify-between gap-0.5">
+            <span
+              className="flex min-w-0 items-center gap-0.5 text-[8px] font-black uppercase tracking-tight sm:text-[9px]"
+              style={{ color: discMeta.color }}
+            >
+              <DiscShapeBadge type={card.discType} color={discMeta.color} />
+              <span className="truncate">{discMeta.short}</span>
+            </span>
+            <span className="shrink-0 rounded bg-white/90 px-1 text-[7px] font-mono font-bold text-slate-500 sm:text-[8px]">
+              {shortcutLabel}
+            </span>
           </div>
-          <div className="mt-0.5 flex items-center justify-between gap-0.5 text-[9px] font-bold text-slate-600 sm:text-[10px]">
+
+          <div className="flex items-center justify-between gap-0.5 text-[8px] font-bold text-slate-700 sm:text-[9px]">
             <span className="truncate">
               <span aria-hidden="true">{throwMeta.glyph} </span>
               {throwMeta.label}
@@ -358,24 +374,12 @@ export const DiscCardFace = memo(function DiscCardFace({
               </span>
             )}
           </div>
-        </div>
 
-        {/* Static characteristic flight path art box */}
-        <FlightDiagram
-          throwType={card.throwType}
-          curveFt={card.curveFt}
-          rollFt={card.rollFt}
-          variabilityFt={card.variabilityFt}
-          canPutt={card.canPutt}
-          accentColor={discMeta.color}
-        />
-
-        {/* TCG bottom stats & shape box */}
-        <div className="rounded-md bg-stone-100/90 px-1.5 py-1">
           <div className="flex items-center justify-between text-[9px] font-extrabold text-slate-900 sm:text-[10px]">
             <span>{card.powerFt} ft</span>
             <span className="text-slate-500">±{card.variabilityFt}</span>
           </div>
+
           <div className="truncate text-[8px] font-semibold text-emerald-800 sm:text-[9px]">
             {shapeText}
           </div>
@@ -385,12 +389,13 @@ export const DiscCardFace = memo(function DiscCardFace({
       {/* Card tooltip info button */}
       <button
         type="button"
+        data-card-info="true"
         onClick={(e) => {
           e.stopPropagation();
           onShowInfo(`${card.shortName} (${card.name})`, card.tooltip);
         }}
         aria-label={`Read full rules for ${card.shortName}`}
-        className="absolute top-0.5 right-5 flex h-5 w-5 items-center justify-center rounded-full text-slate-500 transition hover:bg-black/5 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none sm:right-6"
+        className="absolute top-0.5 right-1 flex h-5 w-5 items-center justify-center rounded-full text-slate-500 transition hover:bg-black/5 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
       >
         <Info className="h-3 w-3" />
       </button>
@@ -427,6 +432,8 @@ export const EffectCardFace = memo(function EffectCardFace({
 
   return (
     <div
+      data-card-kind="effect"
+      data-card-id={card.id}
       data-selected={selected ? "true" : "false"}
       style={
         {
@@ -441,24 +448,17 @@ export const EffectCardFace = memo(function EffectCardFace({
           : "z-10 hover:z-30 hover:-translate-y-3 hover:scale-[1.04] focus-within:z-35 focus-within:-translate-y-4 focus-within:scale-[1.06]"
       }`}
     >
-      {/* Top TCG Effect Ribbon */}
+      {/* Card Title Bar — only the card title sits above the image */}
       <div
-        className="flex items-center justify-between gap-0.5 rounded-t-[10px] px-1.5 py-1"
+        className="flex items-center justify-between gap-1 rounded-t-[10px] px-1.5 py-1 pr-6 sm:px-2 sm:pr-7"
         style={{ backgroundColor: accent.bg, borderBottom: `1px solid ${accent.border}` }}
       >
-        <span
-          className="flex items-center gap-0.5 text-[8px] font-black uppercase tracking-tight sm:gap-1 sm:text-[9px]"
-          style={{ color: accent.text }}
-        >
-          <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">Effect</span>
-        </span>
-        <span className="rounded bg-white/80 px-1 text-[8px] font-mono font-bold text-slate-500 sm:text-[9px]">
-          {shortcutLabel}
+        <span className="truncate text-[10px] font-black leading-tight text-slate-900 sm:text-[11px]">
+          {card.name}
         </span>
       </div>
 
-      {/* Selectable Effect TCG Body */}
+      {/* Selectable Effect TCG Body: Image directly under title, all other text below image */}
       <button
         ref={buttonRef}
         type="button"
@@ -470,16 +470,7 @@ export const EffectCardFace = memo(function EffectCardFace({
         title={`${card.name}: ${card.tooltip}`}
         className="flex flex-1 flex-col justify-between gap-1 rounded-b-[10px] p-1.5 text-left disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-1 focus-visible:outline-none sm:p-2"
       >
-        <div>
-          <div className="truncate text-[10px] font-black leading-tight text-slate-900 sm:text-[11px]">
-            {card.name}
-          </div>
-          <div className="mt-0.5 truncate text-[8px] font-bold uppercase tracking-wide sm:text-[9px]" style={{ color: accent.text }}>
-            {card.badge} Mod
-          </div>
-        </div>
-
-        {/* TCG Effect Art Box */}
+        {/* TCG Effect Art Box directly under the card title */}
         <div
           className="flex flex-1 items-center justify-center rounded-lg border"
           style={{ backgroundColor: accent.bg, borderColor: accent.border }}
@@ -487,13 +478,25 @@ export const EffectCardFace = memo(function EffectCardFace({
           <EffectIllustration kind={card.kind} color={accent.text} />
         </div>
 
-        {/* TCG Effect Text Box */}
-        <div className="rounded-md bg-white/85 px-1.5 py-1">
+        {/* All other effect card text below the image */}
+        <div className="flex flex-col gap-0.5 rounded-md bg-white/85 px-1.5 py-1">
+          <div className="flex items-center justify-between gap-0.5">
+            <span
+              className="flex min-w-0 items-center gap-0.5 text-[8px] font-black uppercase tracking-tight sm:text-[9px]"
+              style={{ color: accent.text }}
+            >
+              <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{card.badge}</span>
+            </span>
+            <span className="shrink-0 rounded bg-slate-100 px-1 text-[7px] font-mono font-bold text-slate-500 sm:text-[8px]">
+              {shortcutLabel}
+            </span>
+          </div>
           <div className="truncate text-[9px] font-black sm:text-[10px]" style={{ color: accent.text }}>
             {card.shortTag}
           </div>
           <div className="truncate text-[8px] font-semibold text-slate-500 sm:text-[9px]">
-            Pair w/ disc
+            Effect · Pair w/ disc
           </div>
         </div>
       </button>
@@ -501,13 +504,14 @@ export const EffectCardFace = memo(function EffectCardFace({
       {/* Info tooltip button */}
       <button
         type="button"
+        data-card-info="true"
         onClick={(e) => {
           e.stopPropagation();
           onShowInfo(`${card.name} (${card.badge} Effect)`, card.tooltip);
         }}
         aria-label={`Read full rules for ${card.name}`}
         style={{ color: accent.text }}
-        className="absolute top-0.5 right-5 flex h-5 w-5 items-center justify-center rounded-full transition hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none sm:right-6"
+        className="absolute top-0.5 right-1 flex h-5 w-5 items-center justify-center rounded-full transition hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
       >
         <Info className="h-3 w-3" />
       </button>

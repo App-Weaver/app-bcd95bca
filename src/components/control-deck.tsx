@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Layers, Sparkles, Target, X } from "lucide-react";
 import { DiscCardFace, EffectCardFace } from "@/components/card-faces";
 import { radToCompassDeg } from "@/lib/game/physics";
@@ -53,9 +53,138 @@ export function ControlDeck({
 }: ControlDeckProps) {
   const [tooltipItem, setTooltipItem] = useState<{ title: string; body: string } | null>(null);
   const cardButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const handStripRef = useRef<HTMLDivElement | null>(null);
+  const selectedDiscIdRef = useRef(selectedDiscId);
+  const selectedEffectIdRef = useRef(selectedEffectId);
+  const suppressClickRef = useRef(false);
+  const slideStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    isSliding: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    selectedDiscIdRef.current = selectedDiscId;
+  }, [selectedDiscId]);
+
+  useEffect(() => {
+    selectedEffectIdRef.current = selectedEffectId;
+  }, [selectedEffectId]);
 
   const totalCards = hand.length + effectHand.length;
   const compassDeg = radToCompassDeg(aimAngleRad);
+
+  const selectCardAtPoint = useCallback(
+    (clientX: number, clientY: number) => {
+      const strip = handStripRef.current;
+      if (!strip) return;
+
+      let cardEl: HTMLElement | null = null;
+      const directEl = document.elementFromPoint(clientX, clientY);
+      if (directEl) {
+        const candidate = directEl.closest<HTMLElement>("[data-card-id]");
+        if (candidate && strip.contains(candidate)) {
+          cardEl = candidate;
+        }
+      }
+
+      if (!cardEl) {
+        const stripRect = strip.getBoundingClientRect();
+        if (clientX < stripRect.left - 24 || clientX > stripRect.right + 24) return;
+        const cards = strip.querySelectorAll<HTMLElement>("[data-card-id]");
+        let bestDist = Infinity;
+        for (const el of cards) {
+          const rect = el.getBoundingClientRect();
+          const centerX = rect.left + rect.width / 2;
+          const dist = Math.abs(clientX - centerX);
+          if (dist < bestDist) {
+            bestDist = dist;
+            cardEl = el;
+          }
+        }
+      }
+
+      if (!cardEl) return;
+      const kind = cardEl.dataset.cardKind;
+      const id = cardEl.dataset.cardId;
+      if (!id) return;
+
+      if (kind === "disc" && id !== selectedDiscIdRef.current) {
+        selectedDiscIdRef.current = id;
+        onSelectDisc(id);
+        cardEl.querySelector<HTMLButtonElement>("button[aria-pressed]")?.focus({ preventScroll: true });
+      } else if (kind === "effect" && id !== selectedEffectIdRef.current) {
+        selectedEffectIdRef.current = id;
+        onSelectEffect(id);
+        cardEl.querySelector<HTMLButtonElement>("button[aria-pressed]")?.focus({ preventScroll: true });
+      }
+    },
+    [onSelectDisc, onSelectEffect],
+  );
+
+  const handleHandPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (disabled) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      if ((e.target as HTMLElement | null)?.closest("[data-card-info='true']")) return;
+
+      slideStateRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        isSliding: false,
+      };
+    },
+    [disabled],
+  );
+
+  const handleHandPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const state = slideStateRef.current;
+      if (!state || state.pointerId !== e.pointerId) return;
+
+      const dx = Math.abs(e.clientX - state.startX);
+      const dy = Math.abs(e.clientY - state.startY);
+      if (!state.isSliding && (dx >= 6 || dy >= 6)) {
+        state.isSliding = true;
+        suppressClickRef.current = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if capture is unsupported
+        }
+      }
+
+      if (state.isSliding) {
+        selectCardAtPoint(e.clientX, e.clientY);
+      }
+    },
+    [selectCardAtPoint],
+  );
+
+  const handleHandPointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const state = slideStateRef.current;
+    if (!state || state.pointerId !== e.pointerId) return;
+
+    if (state.isSliding) {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 80);
+    }
+    slideStateRef.current = null;
+  }, []);
+
+  const handleHandClickCapture = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickRef.current = false;
+    }
+  }, []);
 
   const expectedLabel = preview
     ? preview.isPuttLine
@@ -228,9 +357,15 @@ export function ControlDeck({
 
       {/* Unified Permanently Docked TCG Hand (5 Disc+Throw Cards + Effect Cards in one fanned hand) */}
       <div
+        ref={handStripRef}
         role="group"
-        aria-label="Player card hand: disc+throw cards and effect cards (use Left and Right arrow keys to browse cards)"
-        className="tcg-hand-strip pointer-events-auto mx-auto mt-6 flex w-full max-w-5xl items-end justify-center px-1 pt-2"
+        aria-label="Player card hand: slide across cards or use Left and Right arrow keys to change selection"
+        onPointerDown={handleHandPointerDown}
+        onPointerMove={handleHandPointerMove}
+        onPointerUp={handleHandPointerEnd}
+        onPointerCancel={handleHandPointerEnd}
+        onClickCapture={handleHandClickCapture}
+        className="tcg-hand-strip pointer-events-auto mx-auto mt-6 flex w-full max-w-5xl cursor-grab touch-none select-none items-end justify-center px-1 pt-2 active:cursor-grabbing"
       >
         {hand.map((card, idx) => (
           <DiscCardFace
