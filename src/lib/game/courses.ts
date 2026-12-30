@@ -1,0 +1,472 @@
+import { createSeededRng, getLocalDateKey } from "./daily";
+import type { CourseDefinition, CourseId, HoleDefinition, Point, Polygon, TreeObstacle } from "./types";
+
+function rectPoly(x: number, y: number, w: number, h: number): Polygon {
+  return [
+    { x, y },
+    { x: x + w, y },
+    { x: x + w, y: y + h },
+    { x, y: y + h },
+  ];
+}
+
+function circlePoly(cx: number, cy: number, rx: number, ry: number, segments = 18): Polygon {
+  const pts: Point[] = [];
+  for (let i = 0; i < segments; i += 1) {
+    const a = (i / segments) * Math.PI * 2;
+    pts.push({ x: Math.round(cx + Math.cos(a) * rx), y: Math.round(cy + Math.sin(a) * ry) });
+  }
+  return pts;
+}
+
+const PINECREST_HOLES: HoleDefinition[] = [
+  // Hole 1: Meadow Opener — Par 3, 285 ft
+  {
+    number: 1,
+    name: "Meadow Opener",
+    par: 3,
+    distanceFt: 285,
+    width: 360,
+    height: 440,
+    tee: { x: 180, y: 380 },
+    basket: { x: 180, y: 95 },
+    fairways: [
+      [
+        { x: 135, y: 405 },
+        { x: 225, y: 405 },
+        { x: 245, y: 245 },
+        { x: 235, y: 70 },
+        { x: 125, y: 70 },
+        { x: 115, y: 245 },
+      ],
+    ],
+    waterOb: [],
+    pathOb: [rectPoly(18, 40, 26, 370)],
+    trees: [
+      { x: 95, y: 280, trunkRadius: 7, canopyRadius: 22, kind: "pine" },
+      { x: 102, y: 175, trunkRadius: 8, canopyRadius: 24, kind: "oak" },
+      { x: 268, y: 300, trunkRadius: 7, canopyRadius: 22, kind: "pine" },
+      { x: 258, y: 195, trunkRadius: 8, canopyRadius: 25, kind: "oak" },
+      { x: 245, y: 115, trunkRadius: 7, canopyRadius: 20, kind: "pine" },
+      { x: 115, y: 95, trunkRadius: 7, canopyRadius: 21, kind: "pine" },
+    ],
+    baseWind: { directionDeg: 35, speedMph: 4 },
+    tip: "Open starter fairway—watch the OB walking path down the left.",
+  },
+
+  // Hole 2: Dogleg Right — Par 3, 310 ft
+  {
+    number: 2,
+    name: "Dogleg Pines",
+    par: 3,
+    distanceFt: 310,
+    width: 420,
+    height: 440,
+    tee: { x: 125, y: 385 },
+    basket: { x: 300, y: 120 },
+    fairways: [
+      [
+        { x: 85, y: 405 },
+        { x: 165, y: 405 },
+        { x: 195, y: 240 },
+        { x: 345, y: 165 },
+        { x: 335, y: 80 },
+        { x: 240, y: 90 },
+        { x: 115, y: 200 },
+      ],
+    ],
+    waterOb: [],
+    pathOb: [
+      [
+        { x: 28, y: 390 },
+        { x: 54, y: 390 },
+        { x: 64, y: 165 },
+        { x: 240, y: 34 },
+        { x: 224, y: 14 },
+        { x: 38, y: 150 },
+      ],
+    ],
+    trees: [
+      { x: 225, y: 290, trunkRadius: 8, canopyRadius: 24, kind: "pine" },
+      { x: 250, y: 240, trunkRadius: 8, canopyRadius: 25, kind: "pine" },
+      { x: 210, y: 235, trunkRadius: 7, canopyRadius: 21, kind: "pine" },
+      { x: 285, y: 225, trunkRadius: 7, canopyRadius: 22, kind: "oak" },
+      { x: 95, y: 250, trunkRadius: 7, canopyRadius: 22, kind: "oak" },
+      { x: 155, y: 120, trunkRadius: 8, canopyRadius: 24, kind: "oak" },
+      { x: 355, y: 110, trunkRadius: 7, canopyRadius: 21, kind: "pine" },
+    ],
+    baseWind: { directionDeg: 145, speedMph: 6 },
+    tip: "An Anhyzer driver bends right around the pine corner; avoid the outer OB path.",
+  },
+
+  // Hole 3: Creek Crossing — Par 4, 440 ft
+  {
+    number: 3,
+    name: "Creek Crossing",
+    par: 4,
+    distanceFt: 440,
+    width: 400,
+    height: 560,
+    tee: { x: 195, y: 510 },
+    basket: { x: 215, y: 72 },
+    fairways: [
+      [
+        { x: 145, y: 530 },
+        { x: 245, y: 530 },
+        { x: 265, y: 315 },
+        { x: 125, y: 325 },
+      ],
+      [
+        { x: 130, y: 245 },
+        { x: 275, y: 235 },
+        { x: 275, y: 50 },
+        { x: 145, y: 50 },
+      ],
+    ],
+    waterOb: [
+      [
+        { x: 0, y: 315 },
+        { x: 135, y: 322 },
+        { x: 270, y: 300 },
+        { x: 400, y: 312 },
+        { x: 400, y: 248 },
+        { x: 265, y: 236 },
+        { x: 130, y: 256 },
+        { x: 0, y: 245 },
+      ],
+    ],
+    pathOb: [],
+    trees: [
+      { x: 105, y: 425, trunkRadius: 8, canopyRadius: 24, kind: "oak" },
+      { x: 295, y: 410, trunkRadius: 8, canopyRadius: 24, kind: "pine" },
+      { x: 110, y: 175, trunkRadius: 8, canopyRadius: 24, kind: "pine" },
+      { x: 295, y: 165, trunkRadius: 8, canopyRadius: 24, kind: "oak" },
+      { x: 165, y: 115, trunkRadius: 6, canopyRadius: 19, kind: "pine" },
+      { x: 268, y: 95, trunkRadius: 7, canopyRadius: 20, kind: "pine" },
+    ],
+    baseWind: { directionDeg: 270, speedMph: 7 },
+    tip: "Lay up short of the creek or combine Long Run Up to carry the 265 ft water hazard!",
+  },
+
+  // Hole 4: Timber Alley — Par 3, 270 ft
+  {
+    number: 4,
+    name: "Timber Alley",
+    par: 3,
+    distanceFt: 270,
+    width: 340,
+    height: 410,
+    tee: { x: 170, y: 355 },
+    basket: { x: 170, y: 85 },
+    fairways: [
+      [
+        { x: 140, y: 375 },
+        { x: 200, y: 375 },
+        { x: 202, y: 65 },
+        { x: 138, y: 65 },
+      ],
+    ],
+    waterOb: [],
+    pathOb: [rectPoly(296, 35, 26, 345)],
+    trees: [
+      { x: 120, y: 295, trunkRadius: 8, canopyRadius: 22, kind: "pine" },
+      { x: 220, y: 295, trunkRadius: 8, canopyRadius: 22, kind: "pine" },
+      { x: 122, y: 225, trunkRadius: 8, canopyRadius: 23, kind: "pine" },
+      { x: 218, y: 220, trunkRadius: 8, canopyRadius: 23, kind: "pine" },
+      { x: 124, y: 150, trunkRadius: 7, canopyRadius: 22, kind: "oak" },
+      { x: 216, y: 155, trunkRadius: 7, canopyRadius: 22, kind: "oak" },
+      { x: 90, y: 185, trunkRadius: 8, canopyRadius: 24, kind: "pine" },
+      { x: 255, y: 185, trunkRadius: 8, canopyRadius: 24, kind: "pine" },
+    ],
+    baseWind: { directionDeg: 0, speedMph: 3 },
+    tip: "Tight wooded tunnel—Flat Fairway, Mid-Range, or a low Roller thread the gap cleanly.",
+  },
+
+  // Hole 5: Lakeside Hyzer — Par 3, 325 ft
+  {
+    number: 5,
+    name: "Lakeside Hyzer",
+    par: 3,
+    distanceFt: 325,
+    width: 440,
+    height: 450,
+    tee: { x: 300, y: 390 },
+    basket: { x: 135, y: 110 },
+    fairways: [
+      [
+        { x: 260, y: 410 },
+        { x: 345, y: 410 },
+        { x: 355, y: 235 },
+        { x: 250, y: 115 },
+        { x: 105, y: 75 },
+        { x: 95, y: 165 },
+        { x: 240, y: 265 },
+      ],
+    ],
+    waterOb: [
+      [
+        { x: 0, y: 450 },
+        { x: 220, y: 450 },
+        { x: 215, y: 280 },
+        { x: 80, y: 195 },
+        { x: 0, y: 200 },
+      ],
+    ],
+    pathOb: [],
+    trees: [
+      { x: 365, y: 315, trunkRadius: 8, canopyRadius: 24, kind: "oak" },
+      { x: 360, y: 215, trunkRadius: 8, canopyRadius: 25, kind: "pine" },
+      { x: 295, y: 145, trunkRadius: 7, canopyRadius: 22, kind: "pine" },
+      { x: 185, y: 80, trunkRadius: 7, canopyRadius: 21, kind: "oak" },
+      { x: 80, y: 110, trunkRadius: 7, canopyRadius: 22, kind: "pine" },
+    ],
+    baseWind: { directionDeg: 210, speedMph: 8 },
+    tip: "Play a wide Hyzer over the right bank, or gamble straight over the lake edge.",
+  },
+
+  // Hole 6: Switchback Ridge — Par 4, 475 ft
+  {
+    number: 6,
+    name: "Switchback Ridge",
+    par: 4,
+    distanceFt: 475,
+    width: 440,
+    height: 580,
+    tee: { x: 145, y: 525 },
+    basket: { x: 175, y: 68 },
+    fairways: [
+      [
+        { x: 105, y: 545 },
+        { x: 195, y: 545 },
+        { x: 335, y: 350 },
+        { x: 325, y: 250 },
+        { x: 235, y: 110 },
+        { x: 225, y: 45 },
+        { x: 125, y: 45 },
+        { x: 130, y: 135 },
+        { x: 235, y: 295 },
+        { x: 110, y: 430 },
+      ],
+    ],
+    waterOb: [],
+    pathOb: [
+      [
+        { x: 375, y: 555 },
+        { x: 405, y: 555 },
+        { x: 395, y: 250 },
+        { x: 365, y: 250 },
+      ],
+      [
+        { x: 28, y: 300 },
+        { x: 56, y: 300 },
+        { x: 56, y: 45 },
+        { x: 28, y: 45 },
+      ],
+    ],
+    trees: [
+      { x: 150, y: 335, trunkRadius: 8, canopyRadius: 24, kind: "oak" },
+      { x: 125, y: 270, trunkRadius: 9, canopyRadius: 26, kind: "oak" },
+      { x: 170, y: 240, trunkRadius: 7, canopyRadius: 21, kind: "pine" },
+      { x: 315, y: 170, trunkRadius: 8, canopyRadius: 24, kind: "pine" },
+      { x: 265, y: 445, trunkRadius: 8, canopyRadius: 23, kind: "pine" },
+      { x: 255, y: 90, trunkRadius: 7, canopyRadius: 20, kind: "oak" },
+    ],
+    baseWind: { directionDeg: 85, speedMph: 7 },
+    tip: "Classic S-curve par 4: bend right to the landing zone, then Hyzer home.",
+  },
+
+  // Hole 7: Island Green — Par 3, 245 ft
+  {
+    number: 7,
+    name: "Island Green",
+    par: 3,
+    distanceFt: 245,
+    width: 380,
+    height: 400,
+    tee: { x: 190, y: 345 },
+    basket: { x: 190, y: 100 },
+    fairways: [
+      rectPoly(140, 295, 100, 75),
+      circlePoly(190, 105, 62, 54, 20),
+    ],
+    waterOb: [
+      [
+        { x: 35, y: 278 },
+        { x: 345, y: 278 },
+        { x: 345, y: 28 },
+        { x: 35, y: 28 },
+      ],
+    ],
+    pathOb: [],
+    trees: [
+      { x: 112, y: 318, trunkRadius: 7, canopyRadius: 21, kind: "pine" },
+      { x: 268, y: 318, trunkRadius: 7, canopyRadius: 21, kind: "pine" },
+    ],
+    baseWind: { directionDeg: 320, speedMph: 9 },
+    tip: "Land on the island fairway (fairway overrides surrounding water!). Laser Focus or Calm Breeze shine here.",
+  },
+
+  // Hole 8: Windy Valley — Par 4, 490 ft
+  {
+    number: 8,
+    name: "Windy Valley",
+    par: 4,
+    distanceFt: 490,
+    width: 420,
+    height: 600,
+    tee: { x: 210, y: 545 },
+    basket: { x: 210, y: 55 },
+    fairways: [
+      [
+        { x: 155, y: 565 },
+        { x: 265, y: 565 },
+        { x: 295, y: 340 },
+        { x: 265, y: 40 },
+        { x: 155, y: 40 },
+        { x: 125, y: 340 },
+      ],
+    ],
+    waterOb: [
+      [
+        { x: 0, y: 430 },
+        { x: 88, y: 420 },
+        { x: 84, y: 155 },
+        { x: 0, y: 140 },
+      ],
+    ],
+    pathOb: [rectPoly(334, 45, 30, 515)],
+    trees: [
+      { x: 145, y: 410, trunkRadius: 7, canopyRadius: 22, kind: "oak" },
+      { x: 280, y: 390, trunkRadius: 7, canopyRadius: 22, kind: "pine" },
+      { x: 165, y: 235, trunkRadius: 8, canopyRadius: 23, kind: "pine" },
+      { x: 268, y: 210, trunkRadius: 8, canopyRadius: 23, kind: "oak" },
+      { x: 155, y: 95, trunkRadius: 7, canopyRadius: 20, kind: "pine" },
+    ],
+    baseWind: { directionDeg: 10, speedMph: 14 },
+    tip: "Heavy 14 mph crosswind! Compensate your aim or deploy a Wind effect card.",
+  },
+
+  // Hole 9: Championship Finale — Par 5, 620 ft
+  {
+    number: 9,
+    name: "Championship Finale",
+    par: 5,
+    distanceFt: 620,
+    width: 480,
+    height: 700,
+    tee: { x: 140, y: 650 },
+    basket: { x: 325, y: 68 },
+    fairways: [
+      [
+        { x: 95, y: 670 },
+        { x: 190, y: 670 },
+        { x: 260, y: 460 },
+        { x: 210, y: 310 },
+        { x: 380, y: 160 },
+        { x: 375, y: 42 },
+        { x: 265, y: 42 },
+        { x: 270, y: 140 },
+        { x: 120, y: 295 },
+        { x: 155, y: 465 },
+      ],
+    ],
+    waterOb: [
+      [
+        { x: 275, y: 510 },
+        { x: 480, y: 510 },
+        { x: 480, y: 255 },
+        { x: 290, y: 275 },
+      ],
+    ],
+    pathOb: [
+      [
+        { x: 26, y: 660 },
+        { x: 54, y: 660 },
+        { x: 58, y: 160 },
+        { x: 215, y: 35 },
+        { x: 195, y: 18 },
+        { x: 32, y: 145 },
+      ],
+    ],
+    trees: [
+      { x: 105, y: 515, trunkRadius: 8, canopyRadius: 24, kind: "pine" },
+      { x: 240, y: 375, trunkRadius: 8, canopyRadius: 24, kind: "oak" },
+      { x: 125, y: 225, trunkRadius: 8, canopyRadius: 24, kind: "oak" },
+      { x: 245, y: 195, trunkRadius: 7, canopyRadius: 22, kind: "pine" },
+      { x: 395, y: 125, trunkRadius: 8, canopyRadius: 24, kind: "pine" },
+      { x: 272, y: 95, trunkRadius: 6, canopyRadius: 19, kind: "pine" },
+      { x: 365, y: 62, trunkRadius: 7, canopyRadius: 20, kind: "oak" },
+    ],
+    baseWind: { directionDeg: 295, speedMph: 10 },
+    tip: "Signature Par 5: navigate past the lake and outer OB path to finish strong!",
+  },
+];
+
+function mirrorPolygon(poly: Polygon, width: number): Polygon {
+  return poly.map((p) => ({ x: width - p.x, y: p.y }));
+}
+
+function mirrorTree(tree: TreeObstacle, width: number): TreeObstacle {
+  return { ...tree, x: width - tree.x };
+}
+
+function buildDailyHoles(dateKey: string): HoleDefinition[] {
+  const rng = createSeededRng(`discards-daily-9:${dateKey}`);
+  // Deterministic order: keep a smooth flow (mix of par 3/4, always finish with a par 4/5)
+  const indices = [0, 1, 2, 3, 4, 5, 6, 7];
+  for (let i = indices.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  indices.push(8); // Championship Finale stays Hole 9
+
+  return indices.map((baseIdx, slot) => {
+    const base = PINECREST_HOLES[baseIdx];
+    const shouldMirror = rng() > 0.5;
+    const windShiftDeg = Math.round(rng() * 360);
+    const windSpeedMph = Math.min(16, Math.max(3, Math.round(base.baseWind.speedMph + (rng() * 6 - 3))));
+
+    const mirrored: HoleDefinition = shouldMirror
+      ? {
+          ...base,
+          number: slot + 1,
+          tee: { x: base.width - base.tee.x, y: base.tee.y },
+          basket: { x: base.width - base.basket.x, y: base.basket.y },
+          fairways: base.fairways.map((p) => mirrorPolygon(p, base.width)),
+          waterOb: base.waterOb.map((p) => mirrorPolygon(p, base.width)),
+          pathOb: base.pathOb.map((p) => mirrorPolygon(p, base.width)),
+          trees: base.trees.map((t) => mirrorTree(t, base.width)),
+          baseWind: { directionDeg: windShiftDeg, speedMph: windSpeedMph },
+        }
+      : {
+          ...base,
+          number: slot + 1,
+          baseWind: { directionDeg: windShiftDeg, speedMph: windSpeedMph },
+        };
+
+    return mirrored;
+  });
+}
+
+export function getCourse(courseId: CourseId, dailyDate?: string): CourseDefinition {
+  if (courseId === "daily-9") {
+    const dateKey = dailyDate || getLocalDateKey();
+    return {
+      id: "daily-9",
+      name: "Daily 9",
+      subtitle: `Seeded Challenge · ${dateKey}`,
+      dailyDate: dateKey,
+      holes: buildDailyHoles(dateKey),
+    };
+  }
+  return {
+    id: "pinecrest-9",
+    name: "Pinecrest 9",
+    subtitle: "Championship Woodland Course · Par 33",
+    holes: PINECREST_HOLES,
+  };
+}
+
+export function getCourseTotalPar(course: CourseDefinition): number {
+  return course.holes.reduce((sum, h) => sum + h.par, 0);
+}

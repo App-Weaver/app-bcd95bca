@@ -15,12 +15,13 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "App",
-  description: "Built with App Weaver.",
+  title: "Discards — Disc Golf Card Game",
+  description:
+    "Play a 9-hole disc golf course by pairing disc and throw cards with tactical effect cards on an interactive top-down hole map.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#4F46E5",
+  themeColor: "#166534",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

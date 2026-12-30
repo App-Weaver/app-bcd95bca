@@ -1,0 +1,515 @@
+import type {
+  DiscThrowCard,
+  EffectCard,
+  HoleDefinition,
+  Point,
+  Polygon,
+  ResolvedThrow,
+  ShotPreview,
+  SurfaceKind,
+  ThrowOutcomeKind,
+  TreeObstacle,
+  WindState,
+} from "./types";
+
+export const BASKET_RADIUS_FT = 8;
+export const BASE_CHAINS_CAPTURE_FT = 14;
+export const PUTT_ENGAGE_DIST_FT = 125;
+
+export function dist(a: Point, b: Point): number {
+  return Math.hypot(b.x - a.x, b.y - a.y);
+}
+
+export function angleBetween(a: Point, b: Point): number {
+  return Math.atan2(b.y - a.y, b.x - a.x);
+}
+
+export function normalizeDeg(deg: number): number {
+  const m = deg % 360;
+  return m < 0 ? m + 360 : m;
+}
+
+export function radToCompassDeg(rad: number): number {
+  // 0° = North (up, -y), 90° = East (+x), 180° = South (+y), 270° = West (-x)
+  const mathDeg = (rad * 180) / Math.PI;
+  return Math.round(normalizeDeg(mathDeg + 90));
+}
+
+export function windLabel(directionDeg: number): string {
+  const compass = normalizeDeg(directionDeg + 90);
+  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  return dirs[Math.round(compass / 45) % 8];
+}
+
+export function pointInPolygon(pt: Point, poly: Polygon): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect =
+      yi > pt.y !== yj > pt.y &&
+      pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+export function classifySurface(pt: Point, hole: HoleDefinition): SurfaceKind {
+  if (dist(pt, hole.basket) <= BASKET_RADIUS_FT) {
+    return "chains";
+  }
+  // Fairway takes priority over water OB so island greens (Hole 7) sit cleanly inside lakes!
+  for (const fw of hole.fairways) {
+    if (pointInPolygon(pt, fw)) return "fairway";
+  }
+  for (const path of hole.pathOb) {
+    if (pointInPolygon(pt, path)) return "path_ob";
+  }
+  for (const water of hole.waterOb) {
+    if (pointInPolygon(pt, water)) return "water_ob";
+  }
+  // Outside map bounds counts as path/perimeter OB
+  if (pt.x < 6 || pt.x > hole.width - 6 || pt.y < 6 || pt.y > hole.height - 6) {
+    return "path_ob";
+  }
+  return "rough";
+}
+
+export function getEffectiveWind(
+  baseWind: WindState,
+  aimAngleRad: number,
+  effect: EffectCard | null,
+): WindState {
+  if (!effect) return baseWind;
+  switch (effect.kind) {
+    case "tailwind_surge":
+      return {
+        directionDeg: normalizeDeg((aimAngleRad * 180) / Math.PI),
+        speedMph: Math.max(6, Math.min(12, baseWind.speedMph + 4)),
+      };
+    case "calm_breeze":
+      return {
+        directionDeg: baseWind.directionDeg,
+        speedMph: Math.max(1, Math.round(baseWind.speedMph * 0.25)),
+      };
+    case "crosswind_twist":
+      return {
+        directionDeg: normalizeDeg(baseWind.directionDeg + 90),
+        speedMph: baseWind.speedMph,
+      };
+    default:
+      return baseWind;
+  }
+}
+
+function segmentCircleHit(
+  a: Point,
+  b: Point,
+  center: Point,
+  radius: number,
+): Point | null {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-6) return null;
+  let t = ((center.x - a.x) * dx + (center.y - a.y) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  const closest = { x: a.x + t * dx, y: a.y + t * dy };
+  if (dist(closest, center) <= radius) {
+    return closest;
+  }
+  return null;
+}
+
+function checkFirstTreeHit(
+  points: Point[],
+  trees: TreeObstacle[],
+  startPos: Point,
+): { index: number; hitPoint: Point; tree: TreeObstacle } | null {
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    for (const tree of trees) {
+      // Ignore a tree we are already standing right next to at launch
+      if (dist(startPos, tree) < tree.trunkRadius + 6) continue;
+      const hit = segmentCircleHit(a, b, tree, tree.trunkRadius + 2.5);
+      if (hit) {
+        return { index: i, hitPoint: hit, tree };
+      }
+    }
+  }
+  return null;
+}
+
+function computeFlightArc(
+  start: Point,
+  aimAngleRad: number,
+  powerFt: number,
+  curveFt: number,
+  wind: WindState,
+  rollFt: number,
+  spreadOffsetAlong = 0,
+  spreadOffsetCross = 0,
+): { flightPoints: Point[]; rollPoints: Point[] } {
+  const fwdX = Math.cos(aimAngleRad);
+  const fwdY = Math.sin(aimAngleRad);
+  // Left perpendicular vector (in canvas coords where +y is down, left of aim is (fwdY, -fwdX))
+  const leftX = fwdY;
+  const leftY = -fwdX;
+
+  const windRad = (wind.directionDeg * Math.PI) / 180;
+  const windVecX = Math.cos(windRad) * wind.speedMph;
+  const windVecY = Math.sin(windRad) * wind.speedMph;
+
+  // Wind drift scales with power (longer flights hang in the air longer)
+  const hangFactor = Math.min(1.4, Math.max(0.25, powerFt / 220));
+  const windDriftX = windVecX * 2.7 * hangFactor;
+  const windDriftY = windVecY * 2.7 * hangFactor;
+
+  const totalForward = Math.max(24, powerFt + spreadOffsetAlong);
+  const totalCurve = curveFt + spreadOffsetCross;
+
+  const steps = 28;
+  const flightPoints: Point[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const t = i / steps;
+    // Cubic ease-out forward progression; curve intensifies in the second half (fade)
+    const along = totalForward * t;
+    const lateral =
+      totalCurve * (0.35 * Math.sin(Math.PI * t) + 0.65 * Math.pow(t, 1.75));
+    const wx = windDriftX * Math.pow(t, 1.35);
+    const wy = windDriftY * Math.pow(t, 1.35);
+    flightPoints.push({
+      x: start.x + fwdX * along + leftX * lateral + wx,
+      y: start.y + fwdY * along + leftY * lateral + wy,
+    });
+  }
+
+  const rollPoints: Point[] = [];
+  if (rollFt > 1) {
+    const touchdown = flightPoints[flightPoints.length - 1];
+    const prev = flightPoints[flightPoints.length - 3] ?? start;
+    const rollAngle = angleBetween(prev, touchdown);
+    const rollSteps = 10;
+    for (let i = 1; i <= rollSteps; i += 1) {
+      const rt = i / rollSteps;
+      rollPoints.push({
+        x: touchdown.x + Math.cos(rollAngle) * rollFt * rt,
+        y: touchdown.y + Math.sin(rollAngle) * rollFt * rt,
+      });
+    }
+  }
+
+  return { flightPoints, rollPoints };
+}
+
+export function computeShotPreview(
+  startPos: Point,
+  currentSurface: SurfaceKind,
+  aimAngleRad: number,
+  card: DiscThrowCard,
+  effect: EffectCard | null,
+  wind: WindState,
+  hole: HoleDefinition,
+): ShotPreview {
+  const fromRough = currentSurface === "rough";
+  const effectiveWind = getEffectiveWind(wind, aimAngleRad, effect);
+
+  let powerFt = card.powerFt;
+  if (fromRough) powerFt *= 0.88;
+  if (effect?.kind === "long_run_up") powerFt *= 1.1;
+
+  // If throwing a puttable card near the basket, cap power gently when aimed near the pin
+  const distToBasket = dist(startPos, hole.basket);
+  const angleToBasket = angleBetween(startPos, hole.basket);
+  const angleDiff = Math.abs(Math.atan2(Math.sin(aimAngleRad - angleToBasket), Math.cos(aimAngleRad - angleToBasket)));
+  const aimedNearBasket = card.canPutt && distToBasket <= Math.min(PUTT_ENGAGE_DIST_FT, powerFt * 1.15) && angleDiff < 0.34;
+  if (aimedNearBasket) {
+    powerFt = Math.min(powerFt, Math.max(18, distToBasket));
+  }
+
+  let rollFt = card.rollFt;
+  if (effect?.kind === "ground_roller") {
+    rollFt += 50;
+  }
+  if (fromRough && rollFt > 0) {
+    rollFt *= 0.72;
+  }
+
+  let spread = card.variabilityFt;
+  if (fromRough) spread *= 1.2;
+  spread += effectiveWind.speedMph * (card.discType === "putter" ? 0.35 : 0.85);
+  if (effect?.kind === "laser_focus") spread *= 0.65;
+  if (aimedNearBasket) {
+    spread *= Math.max(0.45, Math.min(1, distToBasket / Math.max(40, card.powerFt)));
+  }
+
+  const spreadAlongFt = Math.max(4, Math.round(spread * 1.12));
+  const spreadCrossFt = Math.max(4, Math.round(spread * 0.92));
+
+  const { flightPoints, rollPoints } = computeFlightArc(
+    startPos,
+    aimAngleRad,
+    powerFt,
+    aimedNearBasket ? card.curveFt * 0.35 : card.curveFt,
+    effectiveWind,
+    aimedNearBasket ? 0 : rollFt,
+  );
+
+  const expectedLanding =
+    rollPoints.length > 0
+      ? rollPoints[rollPoints.length - 1]
+      : flightPoints[flightPoints.length - 1];
+
+  const expectedSurface = classifySurface(expectedLanding, hole);
+  const treeHit = checkFirstTreeHit(flightPoints, hole.trees, startPos);
+
+  const captureRadius =
+    BASE_CHAINS_CAPTURE_FT *
+    Math.max(1, card.puttBonus || 1) *
+    (effect?.kind === "chain_magnet" ? 1.3 : 1);
+
+  const landingToBasket = dist(expectedLanding, hole.basket);
+  const isPuttLine = card.canPutt && landingToBasket <= captureRadius + spreadCrossFt * 1.15;
+  let puttChancePct = 0;
+  if (isPuttLine) {
+    const ratio = Math.max(0, 1 - landingToBasket / (captureRadius + spreadCrossFt * 1.2));
+    const spreadBonus = Math.min(1, captureRadius / Math.max(captureRadius, spreadAlongFt));
+    puttChancePct = Math.round(Math.min(96, Math.max(15, (0.35 + 0.65 * ratio) * spreadBonus * 100)));
+  }
+
+  return {
+    flightPoints,
+    rollPoints,
+    expectedLanding,
+    spreadAlongFt,
+    spreadCrossFt,
+    spreadAngleRad: aimAngleRad,
+    expectedSurface,
+    effectiveWind,
+    isPuttLine,
+    puttChancePct,
+    fromRough,
+    treeWarning: Boolean(treeHit),
+  };
+}
+
+/** Sample a point inside the unit disk with gentle center bias (truncated Gaussian feel) */
+function sampleUnitDisk(rng: () => number): { u: number; v: number } {
+  const angle = rng() * Math.PI * 2;
+  // Average of two uniforms gives natural bell-shaped concentration inside [0, 1]
+  const r = (rng() + rng()) * 0.5;
+  return { u: Math.cos(angle) * r, v: Math.sin(angle) * r };
+}
+
+export function resolveThrow(
+  startPos: Point,
+  lastInBoundsPos: Point,
+  currentSurface: SurfaceKind,
+  aimAngleRad: number,
+  card: DiscThrowCard,
+  effect: EffectCard | null,
+  wind: WindState,
+  hole: HoleDefinition,
+  currentHoleStrokes: number,
+  rng: () => number = Math.random,
+): ResolvedThrow {
+  const preview = computeShotPreview(
+    startPos,
+    currentSurface,
+    aimAngleRad,
+    card,
+    effect,
+    wind,
+    hole,
+  );
+
+  const fromRough = currentSurface === "rough";
+  let powerFt = card.powerFt;
+  if (fromRough) powerFt *= 0.88;
+  if (effect?.kind === "long_run_up") powerFt *= 1.1;
+
+  const distToBasket = dist(startPos, hole.basket);
+  const angleToBasket = angleBetween(startPos, hole.basket);
+  const angleDiff = Math.abs(Math.atan2(Math.sin(aimAngleRad - angleToBasket), Math.cos(aimAngleRad - angleToBasket)));
+  const aimedNearBasket = card.canPutt && distToBasket <= Math.min(PUTT_ENGAGE_DIST_FT, powerFt * 1.15) && angleDiff < 0.34;
+  if (aimedNearBasket) {
+    powerFt = Math.min(powerFt, Math.max(18, distToBasket));
+  }
+
+  let rollFt = card.rollFt;
+  if (effect?.kind === "ground_roller") rollFt += 50;
+  if (fromRough && rollFt > 0) rollFt *= 0.72;
+
+  const { u, v } = sampleUnitDisk(rng);
+  const offsetAlong = u * preview.spreadAlongFt;
+  const offsetCross = v * preview.spreadCrossFt;
+
+  const { flightPoints: rawFlight, rollPoints: rawRoll } = computeFlightArc(
+    startPos,
+    aimAngleRad,
+    powerFt,
+    aimedNearBasket ? card.curveFt * 0.35 : card.curveFt,
+    preview.effectiveWind,
+    aimedNearBasket ? 0 : rollFt,
+    offsetAlong,
+    offsetCross,
+  );
+
+  let flightPoints = rawFlight;
+  let rollPoints = rawRoll;
+  let treeHitSpot: Point | undefined;
+  let hitTree = false;
+
+  const treeHit = checkFirstTreeHit(flightPoints, hole.trees, startPos);
+  if (treeHit) {
+    hitTree = true;
+    treeHitSpot = treeHit.hitPoint;
+    if (effect?.kind === "tree_shield") {
+      // Lucky Kick: glance forward with 70% of remaining flight
+      const kept = flightPoints.slice(0, treeHit.index);
+      const deflectDir = aimAngleRad + (rng() > 0.5 ? 0.25 : -0.25);
+      const remDist = dist(treeHit.hitPoint, flightPoints[flightPoints.length - 1]) * 0.65;
+      const deflectEnd = {
+        x: treeHit.hitPoint.x + Math.cos(deflectDir) * remDist,
+        y: treeHit.hitPoint.y + Math.sin(deflectDir) * remDist,
+      };
+      kept.push(treeHit.hitPoint, deflectEnd);
+      flightPoints = kept;
+      rollPoints = [];
+    } else {
+      const kept = flightPoints.slice(0, treeHit.index);
+      const kickAngle = angleBetween(treeHit.tree, treeHit.hitPoint) + (rng() - 0.5) * 0.8;
+      const dropPt = {
+        x: treeHit.hitPoint.x + Math.cos(kickAngle) * (10 + rng() * 14),
+        y: treeHit.hitPoint.y + Math.sin(kickAngle) * (10 + rng() * 14),
+      };
+      kept.push(treeHit.hitPoint, dropPt);
+      flightPoints = kept;
+      rollPoints = [];
+    }
+  }
+
+  // Check basket capture along final segment (for puttable cards or lucky direct ace!)
+  const captureRadius =
+    (card.canPutt ? BASE_CHAINS_CAPTURE_FT * Math.max(1, card.puttBonus || 1) : BASKET_RADIUS_FT) *
+    (effect?.kind === "chain_magnet" ? 1.3 : 1);
+
+  const allPts = [...flightPoints, ...rollPoints];
+  const finalLanding = allPts[allPts.length - 1];
+
+  // Check if the disc finishes or passes closely into chains
+  const landedNearChains = dist(finalLanding, hole.basket) <= captureRadius;
+  let passedThroughChains = false;
+  if (card.canPutt && !hitTree) {
+    const tailStart = Math.max(1, Math.floor(allPts.length * 0.65));
+    for (let i = tailStart; i < allPts.length; i += 1) {
+      if (segmentCircleHit(allPts[i - 1], allPts[i], hole.basket, captureRadius * 0.82)) {
+        passedThroughChains = true;
+        break;
+      }
+    }
+  }
+
+  const strokesBase = currentHoleStrokes + 1;
+
+  if (landedNearChains || passedThroughChains) {
+    const clippedFlight = [...flightPoints.slice(0, Math.max(2, flightPoints.length - 2)), hole.basket];
+    const distMoved = Math.round(dist(startPos, hole.basket));
+    const aceText = strokesBase === 1 ? "ACE! Hole-in-one right into the chains!" : "In the chains! Hole complete.";
+    return {
+      flightPoints: clippedFlight,
+      rollPoints: [],
+      landingPoint: hole.basket,
+      nextDiscPos: hole.basket,
+      outcome: "chains",
+      penaltyStrokes: 0,
+      holeStrokesAfter: strokesBase,
+      distanceTraveledFt: distMoved,
+      distanceToBasketFt: 0,
+      message: aceText,
+      holedOut: true,
+    };
+  }
+
+  const clampedLanding: Point = {
+    x: Math.max(10, Math.min(hole.width - 10, finalLanding.x)),
+    y: Math.max(10, Math.min(hole.height - 10, finalLanding.y)),
+  };
+
+  const surface = classifySurface(finalLanding, hole);
+  const distMoved = Math.round(dist(startPos, clampedLanding));
+
+  if (surface === "water_ob" || surface === "path_ob") {
+    const label = surface === "water_ob" ? "Water OB" : "Path OB";
+    const holeStrokesAfter = strokesBase + 1;
+    return {
+      flightPoints,
+      rollPoints,
+      landingPoint: clampedLanding,
+      nextDiscPos: lastInBoundsPos,
+      outcome: surface,
+      penaltyStrokes: 1,
+      holeStrokesAfter,
+      obSpot: clampedLanding,
+      treeHitSpot,
+      distanceTraveledFt: distMoved,
+      distanceToBasketFt: Math.round(dist(lastInBoundsPos, hole.basket)),
+      message: `${label}! +1 penalty stroke — replaying from last in-bounds lie.`,
+      holedOut: false,
+    };
+  }
+
+  const outcome: ThrowOutcomeKind = hitTree
+    ? "tree_hit"
+    : surface === "fairway"
+      ? "fairway"
+      : "rough";
+
+  const remDist = Math.round(dist(clampedLanding, hole.basket));
+  let message = "";
+  if (hitTree) {
+    message =
+      effect?.kind === "tree_shield"
+        ? `Lucky Kick! Glanced off a tree (${distMoved} ft) — ${remDist} ft to pin.`
+        : `Tree Hit! Deflected after ${distMoved} ft — ${remDist} ft to pin.`;
+  } else if (outcome === "fairway") {
+    message = `Clean fairway lie (${distMoved} ft) — ${remDist} ft to pin.`;
+  } else {
+    message = `Landed in rough (${distMoved} ft) — -12% power next throw, ${remDist} ft to pin.`;
+  }
+
+  return {
+    flightPoints,
+    rollPoints,
+    landingPoint: clampedLanding,
+    nextDiscPos: clampedLanding,
+    outcome,
+    penaltyStrokes: 0,
+    holeStrokesAfter: strokesBase,
+    treeHitSpot,
+    distanceTraveledFt: distMoved,
+    distanceToBasketFt: remDist,
+    message,
+    holedOut: false,
+  };
+}
+
+export function formatScoreVsPar(diff: number): string {
+  if (diff === 0) return "E";
+  return diff > 0 ? `+${diff}` : `${diff}`;
+}
+
+export function getHoleScoreLabel(strokes: number, par: number): { label: string; tone: "gold" | "emerald" | "slate" | "amber" | "rose" } {
+  if (strokes === 1) return { label: "ACE!", tone: "gold" };
+  const diff = strokes - par;
+  if (diff <= -3) return { label: "Albatross", tone: "gold" };
+  if (diff === -2) return { label: "Eagle", tone: "gold" };
+  if (diff === -1) return { label: "Birdie", tone: "emerald" };
+  if (diff === 0) return { label: "Par", tone: "slate" };
+  if (diff === 1) return { label: "Bogey", tone: "amber" };
+  if (diff === 2) return { label: "Double Bogey", tone: "rose" };
+  return { label: `+${diff}`, tone: "rose" };
+}

@@ -1,0 +1,239 @@
+export type Point = {
+  x: number;
+  y: number;
+};
+
+export type Polygon = Point[];
+
+export type TreeObstacle = {
+  x: number;
+  y: number;
+  trunkRadius: number;
+  canopyRadius: number;
+  kind: "pine" | "oak";
+};
+
+export type WindState = {
+  /** Direction the wind is blowing TOWARD, in degrees (0 = East, 90 = South, 270 = North) */
+  directionDeg: number;
+  /** Wind speed in mph (0–18) */
+  speedMph: number;
+};
+
+export type HoleDefinition = {
+  number: number;
+  name: string;
+  par: number;
+  distanceFt: number;
+  width: number;
+  height: number;
+  tee: Point;
+  basket: Point;
+  /** Fairway polygons in world coordinates (1 world unit = 1 foot) */
+  fairways: Polygon[];
+  /** Out-of-bounds water polygons */
+  waterOb: Polygon[];
+  /** Out-of-bounds gravel/paved path polygons */
+  pathOb: Polygon[];
+  /** Tree obstacles */
+  trees: TreeObstacle[];
+  baseWind: WindState;
+  tip: string;
+};
+
+export type CourseId = "pinecrest-9" | "daily-9";
+
+export type CourseDefinition = {
+  id: CourseId;
+  name: string;
+  subtitle: string;
+  dailyDate?: string;
+  holes: HoleDefinition[];
+};
+
+export type DiscType = "distance_driver" | "fairway_driver" | "mid_range" | "putter";
+
+export type ThrowType = "hyzer" | "anhyzer" | "flat" | "roller";
+
+export type DiscThrowCard = {
+  id: string;
+  discType: DiscType;
+  throwType: ThrowType;
+  name: string;
+  shortName: string;
+  /** Base flight distance in feet */
+  powerFt: number;
+  /** Base landing spread radius in feet (lower = more accurate) */
+  variabilityFt: number;
+  /** Lateral curve in feet (+ = curves left / hyzer, - = curves right / anhyzer) */
+  curveFt: number;
+  /** Extra ground roll in feet after touchdown */
+  rollFt: number;
+  /** Whether this card can putt cleanly into the chains */
+  canPutt: boolean;
+  /** Capture radius bonus multiplier when putting */
+  puttBonus: number;
+  tooltip: string;
+};
+
+export type EffectKind =
+  | "long_run_up"
+  | "tailwind_surge"
+  | "calm_breeze"
+  | "crosswind_twist"
+  | "ground_roller"
+  | "laser_focus"
+  | "tree_shield"
+  | "chain_magnet";
+
+export type EffectCard = {
+  id: string;
+  kind: EffectKind;
+  name: string;
+  shortTag: string;
+  badge: string;
+  tooltip: string;
+  /** If true, modifies hole wind immediately or for the shot */
+  modifiesWind?: boolean;
+};
+
+export type SurfaceKind = "tee" | "fairway" | "rough" | "water_ob" | "path_ob" | "chains";
+
+export type ThrowOutcomeKind =
+  | "fairway"
+  | "rough"
+  | "tree_hit"
+  | "water_ob"
+  | "path_ob"
+  | "chains";
+
+export type ShotPreview = {
+  /** Flight trajectory points from start to expected touchdown */
+  flightPoints: Point[];
+  /** Optional ground roll trajectory points after touchdown */
+  rollPoints: Point[];
+  /** Expected final resting position */
+  expectedLanding: Point;
+  /** Variability ellipse semi-axes (along throw axis and perpendicular) in feet */
+  spreadAlongFt: number;
+  spreadCrossFt: number;
+  /** Angle of the spread ellipse in radians */
+  spreadAngleRad: number;
+  /** Expected surface at expectedLanding */
+  expectedSurface: SurfaceKind;
+  /** Effective wind used for this preview */
+  effectiveWind: WindState;
+  /** Whether this shot is lined up as a putt toward the basket */
+  isPuttLine: boolean;
+  /** Estimated chains make probability (0-100) when isPuttLine is true */
+  puttChancePct: number;
+  /** Whether throwing from rough penalty is active */
+  fromRough: boolean;
+  /** Whether a tree is directly on the nominal flight line */
+  treeWarning: boolean;
+};
+
+export type ResolvedThrow = {
+  flightPoints: Point[];
+  rollPoints: Point[];
+  landingPoint: Point;
+  /** Final position of the disc after OB rule (returns to lastInBounds if OB) */
+  nextDiscPos: Point;
+  outcome: ThrowOutcomeKind;
+  penaltyStrokes: number;
+  /** Stroke count on the hole AFTER this throw + penalty */
+  holeStrokesAfter: number;
+  /** Optional OB marker spot where disc went out */
+  obSpot?: Point;
+  /** Optional tree hit spot */
+  treeHitSpot?: Point;
+  /** Distance traveled in feet */
+  distanceTraveledFt: number;
+  /** Distance remaining to basket in feet */
+  distanceToBasketFt: number;
+  /** Human-readable status summary */
+  message: string;
+  /** Whether the hole is now finished */
+  holedOut: boolean;
+};
+
+export type HoleScoreEntry = {
+  holeNumber: number;
+  par: number;
+  strokes: number;
+  obCount: number;
+  treeHits: number;
+};
+
+export type RoundState = {
+  courseId: CourseId;
+  dailyDate?: string;
+  holeIndex: number; // 0..8
+  discPos: Point;
+  lastInBoundsPos: Point;
+  currentSurface: SurfaceKind;
+  holeStrokes: number;
+  holeObCount: number;
+  holeTreeHits: number;
+  wind: WindState;
+  aimAngleRad: number;
+  deck: DiscThrowCard[];
+  hand: DiscThrowCard[];
+  discard: DiscThrowCard[];
+  effectHand: EffectCard[];
+  selectedDiscId: string | null;
+  selectedEffectId: string | null;
+  holeScores: HoleScoreEntry[];
+  /** Previous throw trails on this hole for visual memory */
+  shotHistory: Point[][];
+  /** Marked OB spots on this hole */
+  obMarkers: Point[];
+  status: "playing" | "hole_complete" | "round_complete";
+  lastThrow: ResolvedThrow | null;
+  /** Consecutive birdies or better for audio pitch escalation */
+  birdieStreak: number;
+  startedAt: string;
+};
+
+export type SavedRoundSummary = {
+  id: string;
+  courseId: CourseId;
+  dailyDate?: string | null;
+  totalStrokes: number;
+  totalPar: number;
+  scoreVsPar: number;
+  holeScores: HoleScoreEntry[];
+  completedAt: string;
+};
+
+export type MetaBadgeId =
+  | "first_round"
+  | "first_birdie"
+  | "clean_sheet"
+  | "under_par"
+  | "pinecrest_master"
+  | "daily_challenger"
+  | "ace_club";
+
+export type MetaProgress = {
+  roundsCompleted: number;
+  birdiesOrBetter: number;
+  aces: number;
+  cleanRounds: number;
+  dailyRoundsCompleted: number;
+  bestPinecrestVsPar: number | null;
+  bestDailyVsPar: number | null;
+  unlockedBadges: MetaBadgeId[];
+};
+
+export type LeaderboardEntry = {
+  id: string;
+  displayName: string;
+  totalStrokes: number;
+  totalPar: number;
+  scoreVsPar: number;
+  courseId: CourseId;
+  dailyDate: string | null;
+  completedAt: string;
+  isCurrentPlayer?: boolean;
+};

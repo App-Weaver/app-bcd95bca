@@ -1,0 +1,255 @@
+import { createInitialDeck, dealEffectHand, drawUpToHandSize } from "./cards";
+import { getCourse } from "./courses";
+import { createSeededRng, getLocalDateKey } from "./daily";
+import { angleBetween } from "./physics";
+import type { CourseId, HoleScoreEntry, MetaProgress, RoundState, SavedRoundSummary } from "./types";
+import { createEmptyMeta } from "./meta";
+
+export function createNewRound(courseId: CourseId, dailyDate?: string): RoundState {
+  const dateKey = courseId === "daily-9" ? dailyDate || getLocalDateKey() : undefined;
+  const course = getCourse(courseId, dateKey);
+  const firstHole = course.holes[0];
+
+  const rng =
+    courseId === "daily-9" && dateKey
+      ? createSeededRng(`discards-deck:${dateKey}`)
+      : Math.random;
+
+  const fullDeck = createInitialDeck(rng);
+  const { hand, deck, discard } = drawUpToHandSize([], fullDeck, [], 5, rng);
+  const effectHand = dealEffectHand(1, 3, rng);
+
+  const initialAim = angleBetween(firstHole.tee, firstHole.basket);
+
+  return {
+    courseId,
+    dailyDate: dateKey,
+    holeIndex: 0,
+    discPos: { ...firstHole.tee },
+    lastInBoundsPos: { ...firstHole.tee },
+    currentSurface: "tee",
+    holeStrokes: 0,
+    holeObCount: 0,
+    holeTreeHits: 0,
+    wind: { ...firstHole.baseWind },
+    aimAngleRad: initialAim,
+    deck,
+    hand,
+    discard,
+    effectHand,
+    selectedDiscId: hand[0]?.id ?? null,
+    selectedEffectId: null,
+    holeScores: [],
+    shotHistory: [],
+    obMarkers: [],
+    status: "playing",
+    lastThrow: null,
+    birdieStreak: 0,
+    startedAt: new Date().toISOString(),
+  };
+}
+
+export function advanceToHole(state: RoundState, nextHoleIndex: number): RoundState {
+  const course = getCourse(state.courseId, state.dailyDate);
+  const hole = course.holes[nextHoleIndex];
+  if (!hole) {
+    return { ...state, status: "round_complete" };
+  }
+
+  const rng =
+    state.courseId === "daily-9" && state.dailyDate
+      ? createSeededRng(`discards-fx:${state.dailyDate}:h${hole.number}`)
+      : Math.random;
+
+  const effectHand = dealEffectHand(hole.number, 3, rng);
+  const drawn = drawUpToHandSize(state.hand, state.deck, state.discard, 5, Math.random);
+
+  return {
+    ...state,
+    holeIndex: nextHoleIndex,
+    discPos: { ...hole.tee },
+    lastInBoundsPos: { ...hole.tee },
+    currentSurface: "tee",
+    holeStrokes: 0,
+    holeObCount: 0,
+    holeTreeHits: 0,
+    wind: { ...hole.baseWind },
+    aimAngleRad: angleBetween(hole.tee, hole.basket),
+    hand: drawn.hand,
+    deck: drawn.deck,
+    discard: drawn.discard,
+    effectHand,
+    selectedDiscId: drawn.hand[0]?.id ?? null,
+    selectedEffectId: null,
+    shotHistory: [],
+    obMarkers: [],
+    status: "playing",
+    lastThrow: null,
+  };
+}
+
+export function restartCurrentHole(state: RoundState): RoundState {
+  const course = getCourse(state.courseId, state.dailyDate);
+  const hole = course.holes[state.holeIndex];
+  if (!hole) return state;
+
+  const rng =
+    state.courseId === "daily-9" && state.dailyDate
+      ? createSeededRng(`discards-fx:${state.dailyDate}:h${hole.number}`)
+      : Math.random;
+
+  const effectHand = dealEffectHand(hole.number, 3, rng);
+  const filteredScores = state.holeScores.filter((h) => h.holeNumber !== hole.number);
+
+  return {
+    ...state,
+    discPos: { ...hole.tee },
+    lastInBoundsPos: { ...hole.tee },
+    currentSurface: "tee",
+    holeStrokes: 0,
+    holeObCount: 0,
+    holeTreeHits: 0,
+    wind: { ...hole.baseWind },
+    aimAngleRad: angleBetween(hole.tee, hole.basket),
+    effectHand,
+    selectedDiscId: state.hand[0]?.id ?? null,
+    selectedEffectId: null,
+    holeScores: filteredScores,
+    shotHistory: [],
+    obMarkers: [],
+    status: "playing",
+    lastThrow: null,
+  };
+}
+
+// Local storage helpers for guest persistence
+const GUEST_ID_KEY = "discards_guest_id_v1";
+const GUEST_NAME_KEY = "discards_guest_name_v1";
+const LOCAL_ACTIVE_KEY = "discards_active_round_v1";
+const LOCAL_HISTORY_KEY = "discards_history_v1";
+const LOCAL_META_KEY = "discards_meta_v1";
+
+export function getOrCreateGuestId(): string {
+  if (typeof window === "undefined") return "guest-ssr";
+  try {
+    const existing = window.localStorage.getItem(GUEST_ID_KEY);
+    if (existing && existing.length >= 6) return existing;
+    const next =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? `guest-${crypto.randomUUID()}`
+        : `guest-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(GUEST_ID_KEY, next);
+    return next;
+  } catch {
+    return `guest-${Date.now().toString(36)}`;
+  }
+}
+
+export function loadGuestDisplayName(): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(GUEST_NAME_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveGuestDisplayName(name: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(GUEST_NAME_KEY, name.trim().slice(0, 24));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadLocalActiveRound(): RoundState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(LOCAL_ACTIVE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as RoundState;
+    if (!parsed || !parsed.courseId || !Array.isArray(parsed.hand)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocalActiveRound(state: RoundState | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (!state) {
+      window.localStorage.removeItem(LOCAL_ACTIVE_KEY);
+    } else {
+      window.localStorage.setItem(LOCAL_ACTIVE_KEY, JSON.stringify(state));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function loadLocalHistory(): SavedRoundSummary[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as SavedRoundSummary[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalHistory(items: SavedRoundSummary[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(items.slice(0, 40)));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadLocalMeta(): MetaProgress {
+  if (typeof window === "undefined") return createEmptyMeta();
+  try {
+    const raw = window.localStorage.getItem(LOCAL_META_KEY);
+    if (!raw) return createEmptyMeta();
+    const parsed = JSON.parse(raw) as Partial<MetaProgress>;
+    return {
+      ...createEmptyMeta(),
+      ...parsed,
+      unlockedBadges: Array.isArray(parsed.unlockedBadges) ? parsed.unlockedBadges : [],
+    };
+  } catch {
+    return createEmptyMeta();
+  }
+}
+
+export function saveLocalMeta(meta: MetaProgress): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LOCAL_META_KEY, JSON.stringify(meta));
+  } catch {
+    // ignore
+  }
+}
+
+export function summarizeRound(state: RoundState, id?: string): SavedRoundSummary {
+  const totalStrokes = state.holeScores.reduce((s, h) => s + h.strokes, 0);
+  const totalPar = state.holeScores.reduce((s, h) => s + h.par, 0);
+  return {
+    id:
+      id ??
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `round-${Date.now()}`),
+    courseId: state.courseId,
+    dailyDate: state.dailyDate ?? null,
+    totalStrokes,
+    totalPar,
+    scoreVsPar: totalStrokes - totalPar,
+    holeScores: state.holeScores as HoleScoreEntry[],
+    completedAt: new Date().toISOString(),
+  };
+}

@@ -1,0 +1,1130 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Calendar,
+  ClipboardList,
+  Flag,
+  RotateCcw,
+  Trophy,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { ControlDeck } from "@/components/control-deck";
+import { HoleMap } from "@/components/hole-map";
+import { LeaderboardModal } from "@/components/leaderboard-modal";
+import { BetweenHoleModal, FinalScorecardModal } from "@/components/scorecard-modals";
+import {
+  isMuted,
+  playAimTick,
+  playCardSelect,
+  playOutcomeSound,
+  playThrowWhoosh,
+  setMuted,
+} from "@/lib/game/audio";
+import { drawUpToHandSize } from "@/lib/game/cards";
+import { getCourse } from "@/lib/game/courses";
+import { getLocalDateKey, msUntilLocalMidnight } from "@/lib/game/daily";
+import {
+  advanceToHole,
+  createNewRound,
+  getOrCreateGuestId,
+  loadGuestDisplayName,
+  loadLocalActiveRound,
+  loadLocalHistory,
+  loadLocalMeta,
+  restartCurrentHole,
+  saveGuestDisplayName,
+  saveLocalActiveRound,
+  saveLocalHistory,
+  saveLocalMeta,
+  summarizeRound,
+} from "@/lib/game/engine";
+import {
+  applyCompletedRoundToMeta,
+  createEmptyMeta,
+  type BadgeDefinition,
+} from "@/lib/game/meta";
+import {
+  angleBetween,
+  computeShotPreview,
+  dist,
+  formatScoreVsPar,
+  resolveThrow,
+  windLabel,
+} from "@/lib/game/physics";
+import type {
+  CourseId,
+  MetaProgress,
+  ResolvedThrow,
+  RoundState,
+  SavedRoundSummary,
+} from "@/lib/game/types";
+import { createHubBridge } from "@/lib/hub-bridge";
+
+type ConfirmAction =
+  | { kind: "restart_hole" }
+  | { kind: "restart_round" }
+  | { kind: "forfeit_round" }
+  | { kind: "switch_course"; target: CourseId };
+
+export function DiscardsGame() {
+  const [localDateKey, setLocalDateKey] = useState<string>(() => getLocalDateKey());
+  const [round, setRound] = useState<RoundState>(() => createNewRound("pinecrest-9"));
+  const [animatingThrow, setAnimatingThrow] = useState<ResolvedThrow | null>(null);
+  const [statusBanner, setStatusBanner] = useState<{
+    text: string;
+    tone: "neutral" | "good" | "warn" | "ob";
+  } | null>(null);
+
+  const [muted, setMutedState] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  // Player / Auth / Meta state
+  const [guestId, setGuestId] = useState("guest-init");
+  const [signedIn, setSignedIn] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState("");
+  const [history, setHistory] = useState<SavedRoundSummary[]>([]);
+  const [meta, setMeta] = useState<MetaProgress>(() => createEmptyMeta());
+  const [newlyUnlocked, setNewlyUnlocked] = useState<BadgeDefinition[]>([]);
+  const [resumableRound, setResumableRound] = useState<RoundState | null>(null);
+
+  // Modals & UI drawers
+  const [clubhouseOpen, setClubhouseOpen] = useState(false);
+  const [clubhouseTab, setClubhouseTab] = useState<"daily" | "all-time" | "history">("daily");
+  const [scorecardDrawerOpen, setScorecardDrawerOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [dailyRolloverNotice, setDailyRolloverNotice] = useState(false);
+
+  // Leaderboard submission state for completed round
+  const [completedRoundId, setCompletedRoundId] = useState<string | null>(null);
+  const [scoreSubmitted, setScoreSubmitted] = useState(false);
+  const [submittingScore, setSubmittingScore] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // AI Caddy state
+  const [caddyLoading, setCaddyLoading] = useState(false);
+  const [caddyMessage, setCaddyMessage] = useState<string | null>(null);
+
+  const hubBridgeRef = useRef<ReturnType<typeof createHubBridge> | null>(null);
+
+  // Init client preferences, local state, hub bridge, and profile/cloud progress
+  useEffect(() => {
+    let active = true;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onMqChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener("change", onMqChange);
+
+    const bridge = createHubBridge();
+    hubBridgeRef.current = bridge;
+
+    const hydrateClient = async () => {
+      await Promise.resolve();
+      if (!active) return;
+
+      setMutedState(isMuted());
+      setReducedMotion(mq.matches);
+      setGuestId(getOrCreateGuestId());
+      const localName = loadGuestDisplayName();
+      if (localName) setDisplayName(localName);
+
+      setHistory(loadLocalHistory());
+      setMeta(loadLocalMeta());
+
+      const localActive = loadLocalActiveRound();
+      if (
+        localActive &&
+        localActive.status !== "round_complete" &&
+        (localActive.holeIndex > 0 || localActive.holeStrokes > 0)
+      ) {
+        setResumableRound(localActive);
+      }
+
+      try {
+        const profRes = await fetch("/api/profile");
+        if (!active || !profRes.ok) return;
+        const data = (await profRes.json()) as {
+          signedIn?: boolean;
+          email?: string;
+          displayName?: string;
+        };
+        if (!active || !data?.signedIn) return;
+        setSignedIn(true);
+        setUserEmail(data.email ?? null);
+        if (data.displayName) setDisplayName(data.displayName);
+
+        const progRes = await fetch("/api/progress");
+        if (!active || !progRes.ok) return;
+        const prog = (await progRes.json()) as {
+          activeRound?: RoundState | null;
+          history?: SavedRoundSummary[];
+          meta?: MetaProgress | null;
+        };
+        if (!active || !prog) return;
+        if (Array.isArray(prog.history) && prog.history.length > 0) {
+          setHistory(prog.history);
+          saveLocalHistory(prog.history);
+        }
+        if (prog.meta) {
+          const merged: MetaProgress = { ...createEmptyMeta(), ...prog.meta };
+          setMeta(merged);
+          saveLocalMeta(merged);
+        }
+        if (
+          prog.activeRound &&
+          prog.activeRound.status !== "round_complete" &&
+          (prog.activeRound.holeIndex > 0 || prog.activeRound.holeStrokes > 0)
+        ) {
+          setResumableRound(prog.activeRound);
+        }
+      } catch {
+        // ignore network errors during offline/static hub play
+      }
+    };
+
+    void hydrateClient();
+
+    return () => {
+      active = false;
+      mq.removeEventListener("change", onMqChange);
+      bridge.destroy();
+    };
+  }, []);
+
+  // Local-midnight rollover detection (on focus, visibilitychange, and local midnight timer)
+  useEffect(() => {
+    const checkDate = () => {
+      const fresh = getLocalDateKey();
+      setLocalDateKey((prev) => {
+        if (prev !== fresh) {
+          setDailyRolloverNotice(true);
+          return fresh;
+        }
+        return prev;
+      });
+    };
+
+    const timer = window.setTimeout(checkDate, msUntilLocalMidnight());
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") checkDate();
+    };
+    window.addEventListener("focus", checkDate);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", checkDate);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [localDateKey]);
+
+  const course = useMemo(
+    () => getCourse(round.courseId, round.dailyDate),
+    [round.courseId, round.dailyDate],
+  );
+  const currentHole = course.holes[round.holeIndex] ?? course.holes[0];
+
+  const selectedDisc = useMemo(
+    () => round.hand.find((c) => c.id === round.selectedDiscId) ?? null,
+    [round.hand, round.selectedDiscId],
+  );
+  const selectedEffect = useMemo(
+    () => round.effectHand.find((e) => e.id === round.selectedEffectId) ?? null,
+    [round.effectHand, round.selectedEffectId],
+  );
+
+  const preview = useMemo(() => {
+    if (!selectedDisc || round.status !== "playing") return null;
+    return computeShotPreview(
+      round.discPos,
+      round.currentSurface,
+      round.aimAngleRad,
+      selectedDisc,
+      selectedEffect,
+      round.wind,
+      currentHole,
+    );
+  }, [
+    selectedDisc,
+    selectedEffect,
+    round.discPos,
+    round.currentSurface,
+    round.aimAngleRad,
+    round.wind,
+    round.status,
+    currentHole,
+  ]);
+
+  // Persist active round locally and (when signed in) to Postgres
+  const persistActiveRound = useCallback(
+    (nextState: RoundState | null) => {
+      saveLocalActiveRound(nextState);
+      if (signedIn) {
+        if (nextState) {
+          void fetch("/api/progress", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ activeRound: nextState }),
+          }).catch(() => {});
+        } else {
+          void fetch("/api/progress", { method: "DELETE" }).catch(() => {});
+        }
+      }
+    },
+    [signedIn],
+  );
+
+  const handleToggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    setMutedState(next);
+  };
+
+  const handleSelectDisc = useCallback((id: string) => {
+    playCardSelect(false);
+    setRound((prev) => ({
+      ...prev,
+      selectedDiscId: prev.selectedDiscId === id ? null : id,
+    }));
+  }, []);
+
+  const handleSelectEffect = useCallback((id: string) => {
+    playCardSelect(true);
+    setRound((prev) => ({
+      ...prev,
+      selectedEffectId: prev.selectedEffectId === id ? null : id,
+    }));
+  }, []);
+
+  const handleAimChange = useCallback((newAngleRad: number) => {
+    setRound((prev) => ({ ...prev, aimAngleRad: newAngleRad }));
+  }, []);
+
+  const handleRotateAim = useCallback((deltaDeg: number) => {
+    playAimTick();
+    const deltaRad = (deltaDeg * Math.PI) / 180;
+    setRound((prev) => ({ ...prev, aimAngleRad: prev.aimAngleRad + deltaRad }));
+  }, []);
+
+  // Pending throw resolution ref so animation callback commits exact state
+  const pendingPostThrowRef = useRef<{
+    resolved: ResolvedThrow;
+    usedDiscId: string;
+    usedEffectId: string | null;
+    effectiveWind: RoundState["wind"];
+  } | null>(null);
+
+  const handleThrow = useCallback(() => {
+    if (!selectedDisc || round.status !== "playing" || animatingThrow) return;
+    setResumableRound(null);
+    setCaddyMessage(null);
+    playThrowWhoosh();
+
+    const resolved = resolveThrow(
+      round.discPos,
+      round.lastInBoundsPos,
+      round.currentSurface,
+      round.aimAngleRad,
+      selectedDisc,
+      selectedEffect,
+      round.wind,
+      currentHole,
+      round.holeStrokes,
+    );
+
+    const effectiveWind = preview?.effectiveWind ?? round.wind;
+    pendingPostThrowRef.current = {
+      resolved,
+      usedDiscId: selectedDisc.id,
+      usedEffectId: selectedEffect?.id ?? null,
+      effectiveWind,
+    };
+
+    setAnimatingThrow(resolved);
+  }, [selectedDisc, selectedEffect, round, animatingThrow, currentHole, preview]);
+
+  const handleThrowAnimationComplete = useCallback(() => {
+    const pending = pendingPostThrowRef.current;
+    if (!pending) {
+      setAnimatingThrow(null);
+      return;
+    }
+    pendingPostThrowRef.current = null;
+    const { resolved, usedDiscId, usedEffectId, effectiveWind } = pending;
+
+    setRound((prev) => {
+      const hole = getCourse(prev.courseId, prev.dailyDate).holes[prev.holeIndex];
+      const remainingHand = prev.hand.filter((c) => c.id !== usedDiscId);
+      const playedCard = prev.hand.find((c) => c.id === usedDiscId);
+      const nextDiscard = playedCard ? [...prev.discard, playedCard] : prev.discard;
+
+      const drawn = drawUpToHandSize(remainingHand, prev.deck, nextDiscard, 5);
+      const nextEffects = usedEffectId
+        ? prev.effectHand.filter((e) => e.id !== usedEffectId)
+        : prev.effectHand;
+
+      const nextShotHistory = [
+        ...prev.shotHistory,
+        [...resolved.flightPoints, ...resolved.rollPoints],
+      ];
+      const nextObMarkers = resolved.obSpot
+        ? [...prev.obMarkers, resolved.obSpot]
+        : prev.obMarkers;
+
+      const isOb = resolved.outcome === "water_ob" || resolved.outcome === "path_ob";
+      const nextSurface = isOb
+        ? prev.currentSurface
+        : resolved.outcome === "chains"
+          ? "chains"
+          : resolved.outcome === "fairway"
+            ? "fairway"
+            : "rough";
+
+      const nextLastInBounds = isOb ? prev.lastInBoundsPos : resolved.nextDiscPos;
+      const nextAim = resolved.holedOut
+        ? prev.aimAngleRad
+        : angleBetween(resolved.nextDiscPos, hole.basket);
+
+      const nextBirdieStreak = resolved.holedOut
+        ? resolved.holeStrokesAfter < hole.par
+          ? prev.birdieStreak + 1
+          : 0
+        : prev.birdieStreak;
+
+      playOutcomeSound(resolved.outcome, nextBirdieStreak);
+
+      const nextHoleScores = resolved.holedOut
+        ? [
+            ...prev.holeScores.filter((h) => h.holeNumber !== hole.number),
+            {
+              holeNumber: hole.number,
+              par: hole.par,
+              strokes: resolved.holeStrokesAfter,
+              obCount: prev.holeObCount + (isOb ? 1 : 0),
+              treeHits: prev.holeTreeHits + (resolved.outcome === "tree_hit" ? 1 : 0),
+            },
+          ]
+        : prev.holeScores;
+
+      const updated: RoundState = {
+        ...prev,
+        discPos: resolved.nextDiscPos,
+        lastInBoundsPos: nextLastInBounds,
+        currentSurface: nextSurface,
+        holeStrokes: resolved.holeStrokesAfter,
+        holeObCount: prev.holeObCount + (isOb ? 1 : 0),
+        holeTreeHits: prev.holeTreeHits + (resolved.outcome === "tree_hit" ? 1 : 0),
+        wind: effectiveWind,
+        aimAngleRad: nextAim,
+        hand: drawn.hand,
+        deck: drawn.deck,
+        discard: drawn.discard,
+        effectHand: nextEffects,
+        selectedDiscId: drawn.hand[0]?.id ?? null,
+        selectedEffectId: null,
+        holeScores: nextHoleScores,
+        shotHistory: nextShotHistory,
+        obMarkers: nextObMarkers,
+        status: resolved.holedOut ? "hole_complete" : "playing",
+        lastThrow: resolved,
+        birdieStreak: nextBirdieStreak,
+      };
+
+      const shuffleNote = drawn.reshuffled ? " (Deck reshuffled!)" : "";
+      setStatusBanner({
+        text: `${resolved.message}${shuffleNote}`,
+        tone:
+          resolved.outcome === "chains"
+            ? "good"
+            : isOb
+              ? "ob"
+              : resolved.outcome === "tree_hit" || resolved.outcome === "rough"
+                ? "warn"
+                : "neutral",
+      });
+
+      persistActiveRound(updated);
+      return updated;
+    });
+
+    setAnimatingThrow(null);
+  }, [persistActiveRound]);
+
+  const finalizeCompletedRound = useCallback(
+    (finalState: RoundState) => {
+      const summary = summarizeRound(finalState);
+      setCompletedRoundId(summary.id);
+      setScoreSubmitted(false);
+      setSubmitError(null);
+
+      // Update history & meta
+      setHistory((prev) => {
+        const next = [summary, ...prev].slice(0, 40);
+        saveLocalHistory(next);
+        return next;
+      });
+
+      setMeta((prev) => {
+        const { next, newlyUnlocked: unlocked } = applyCompletedRoundToMeta(
+          prev,
+          finalState.courseId,
+          finalState.holeScores,
+        );
+        saveLocalMeta(next);
+        setNewlyUnlocked(unlocked);
+
+        if (signedIn) {
+          void fetch("/api/progress", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ activeRound: null, meta: next }),
+          }).catch(() => {});
+        }
+        return next;
+      });
+
+      persistActiveRound(null);
+
+      // Auto-submit for signed-in users with a display name
+      if (signedIn && displayName.trim()) {
+        void fetch("/api/leaderboard", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            roundId: summary.id,
+            courseId: summary.courseId,
+            dailyDate: summary.dailyDate,
+            totalStrokes: summary.totalStrokes,
+            totalPar: summary.totalPar,
+            holeScores: summary.holeScores,
+            displayName: displayName.trim(),
+          }),
+        })
+          .then((res) => {
+            if (res.ok) setScoreSubmitted(true);
+          })
+          .catch(() => {});
+      }
+
+      // Report daily progress to Game Hub bridge if embedded
+      if (finalState.courseId === "daily-9" && finalState.dailyDate) {
+        const vsPar = summary.scoreVsPar;
+        void hubBridgeRef.current?.reportProgress({
+          date: finalState.dailyDate,
+          status: "solved",
+          summaryNote: `Daily 9: ${summary.totalStrokes} (${formatScoreVsPar(vsPar)})`,
+          metrics: {
+            score: summary.totalStrokes,
+            moves: summary.totalStrokes,
+            medal: vsPar <= -2 ? "gold" : vsPar <= 0 ? "silver" : "bronze",
+          },
+          updatedAt: new Date().toISOString(),
+        });
+        void hubBridgeRef.current?.notifyBreakPoint("round_complete");
+      }
+    },
+    [signedIn, displayName, persistActiveRound],
+  );
+
+  const handleNextHole = useCallback(() => {
+    setStatusBanner(null);
+    setCaddyMessage(null);
+    if (round.holeIndex >= course.holes.length - 1) {
+      const doneState: RoundState = { ...round, status: "round_complete" };
+      setRound(doneState);
+      finalizeCompletedRound(doneState);
+    } else {
+      const nextState = advanceToHole(round, round.holeIndex + 1);
+      setRound(nextState);
+      persistActiveRound(nextState);
+    }
+  }, [round, course.holes.length, finalizeCompletedRound, persistActiveRound]);
+
+  const startFreshRound = useCallback(
+    (courseId: CourseId) => {
+      const fresh = createNewRound(courseId, courseId === "daily-9" ? localDateKey : undefined);
+      setRound(fresh);
+      setAnimatingThrow(null);
+      setStatusBanner(null);
+      setCaddyMessage(null);
+      setNewlyUnlocked([]);
+      setScoreSubmitted(false);
+      setSubmitError(null);
+      setDailyRolloverNotice(false);
+      setResumableRound(null);
+      persistActiveRound(null);
+    },
+    [localDateKey, persistActiveRound],
+  );
+
+  const handleConfirmAction = () => {
+    if (!confirmAction) return;
+    if (confirmAction.kind === "restart_hole") {
+      const reset = restartCurrentHole(round);
+      setRound(reset);
+      setStatusBanner({ text: `Restarted Hole ${currentHole.number}.`, tone: "neutral" });
+      persistActiveRound(reset);
+    } else if (confirmAction.kind === "restart_round" || confirmAction.kind === "forfeit_round") {
+      startFreshRound(round.courseId);
+    } else if (confirmAction.kind === "switch_course") {
+      startFreshRound(confirmAction.target);
+    }
+    setConfirmAction(null);
+    setMenuOpen(false);
+  };
+
+  const requestCourseSwitch = (target: CourseId) => {
+    if (target === round.courseId && !dailyRolloverNotice) return;
+    const hasProgress = round.holeIndex > 0 || round.holeStrokes > 0;
+    if (hasProgress && round.status !== "round_complete") {
+      setConfirmAction({ kind: "switch_course", target });
+    } else {
+      startFreshRound(target);
+    }
+  };
+
+  const handleSubmitLeaderboard = async (nameRaw: string) => {
+    const trimmed = nameRaw.trim();
+    if (!trimmed) return;
+    setSubmittingScore(true);
+    setSubmitError(null);
+
+    if (!signedIn) {
+      saveGuestDisplayName(trimmed);
+    }
+    setDisplayName(trimmed);
+
+    const summary = summarizeRound(round, completedRoundId ?? undefined);
+    try {
+      const res = await fetch("/api/leaderboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          roundId: summary.id,
+          courseId: summary.courseId,
+          dailyDate: summary.dailyDate,
+          totalStrokes: summary.totalStrokes,
+          totalPar: summary.totalPar,
+          holeScores: summary.holeScores,
+          displayName: trimmed,
+          guestId: signedIn ? undefined : guestId,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        setSubmitError(data.error || "Could not post score right now.");
+      } else {
+        setScoreSubmitted(true);
+      }
+    } catch {
+      setSubmitError("Network error while posting score.");
+    } finally {
+      setSubmittingScore(false);
+    }
+  };
+
+  const handleAskCaddy = async () => {
+    setCaddyLoading(true);
+    setCaddyMessage(null);
+    try {
+      const res = await fetch("/api/caddy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          holeNumber: currentHole.number,
+          holeName: currentHole.name,
+          par: currentHole.par,
+          distanceToBasketFt: Math.round(dist(round.discPos, currentHole.basket)),
+          surface: round.currentSurface,
+          windMph: round.wind.speedMph,
+          windDir: windLabel(round.wind.directionDeg),
+          hand: round.hand.map((c) => `${c.shortName} (${c.name}, ${c.powerFt}ft, ±${c.variabilityFt}ft)`),
+          effects: round.effectHand.map((e) => `${e.name} (${e.shortTag})`),
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; tip?: string; message?: string };
+      if (data.ok && data.tip) {
+        setCaddyMessage(data.tip);
+      } else {
+        setCaddyMessage(data.message || "AI Caddy is unavailable right now.");
+      }
+    } catch {
+      setCaddyMessage("Could not reach AI Caddy right now.");
+    } finally {
+      setCaddyLoading(false);
+    }
+  };
+
+  // Keyboard controls for aim, card selection, and throw
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        clubhouseOpen ||
+        scorecardDrawerOpen ||
+        confirmAction ||
+        round.status !== "playing" ||
+        animatingThrow
+      ) {
+        return;
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handleRotateAim(e.shiftKey ? -10 : -2);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleRotateAim(e.shiftKey ? 10 : 2);
+      } else if (e.key >= "1" && e.key <= "5") {
+        const card = round.hand[Number(e.key) - 1];
+        if (card) handleSelectDisc(card.id);
+      } else if (e.key.toLowerCase() === "q" && round.effectHand[0]) {
+        handleSelectEffect(round.effectHand[0].id);
+      } else if (e.key.toLowerCase() === "w" && round.effectHand[1]) {
+        handleSelectEffect(round.effectHand[1].id);
+      } else if (e.key.toLowerCase() === "e" && round.effectHand[2]) {
+        handleSelectEffect(round.effectHand[2].id);
+      } else if (e.key === "Enter" || e.key === " ") {
+        if (tag === "BUTTON") return;
+        e.preventDefault();
+        handleThrow();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [
+    clubhouseOpen,
+    scorecardDrawerOpen,
+    confirmAction,
+    round.status,
+    round.hand,
+    round.effectHand,
+    animatingThrow,
+    handleRotateAim,
+    handleSelectDisc,
+    handleSelectEffect,
+    handleThrow,
+  ]);
+
+  const completedStrokes = round.holeScores.reduce((s, h) => s + h.strokes, 0);
+  const completedPar = round.holeScores.reduce((s, h) => s + h.par, 0);
+  const cumulativeVsPar = completedStrokes - completedPar;
+  const showFirstThrowHint = round.holeIndex === 0 && round.holeStrokes === 0 && round.status === "playing";
+
+  return (
+    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-emerald-950 text-slate-900">
+      {/* Compact Top HUD */}
+      <header className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-emerald-800/70 bg-emerald-900 px-2.5 text-white shadow-sm sm:px-4">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-400 text-xs font-black text-emerald-950 shadow-xs">
+              D
+            </span>
+            <span className="hidden text-sm font-black tracking-tight sm:inline">Discards</span>
+          </div>
+
+          {/* Course mode pill toggle */}
+          <div className="flex rounded-lg bg-emerald-950/60 p-0.5 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => requestCourseSwitch("pinecrest-9")}
+              className={`rounded-md px-2 py-1 transition ${
+                round.courseId === "pinecrest-9"
+                  ? "bg-emerald-600 text-white shadow-xs"
+                  : "text-emerald-200 hover:text-white"
+              }`}
+            >
+              Pinecrest
+            </button>
+            <button
+              type="button"
+              onClick={() => requestCourseSwitch("daily-9")}
+              className={`flex items-center gap-1 rounded-md px-2 py-1 transition ${
+                round.courseId === "daily-9"
+                  ? "bg-amber-400 text-emerald-950 shadow-xs"
+                  : "text-emerald-200 hover:text-white"
+              }`}
+            >
+              <Calendar className="h-3 w-3" />
+              Daily
+            </button>
+          </div>
+        </div>
+
+        {/* Center Hole / Par / Stroke Readout */}
+        <div className="flex items-center gap-2 text-xs">
+          <div className="leading-tight text-center">
+            <div className="font-extrabold">
+              H{currentHole.number}
+              <span className="hidden text-emerald-200 sm:inline"> · {currentHole.name}</span>
+            </div>
+            <div className="text-[10px] font-semibold text-emerald-200">
+              Par {currentHole.par} · Shot {round.holeStrokes + (round.status === "playing" ? 1 : 0)}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setScorecardDrawerOpen(true)}
+            aria-label="Open scorecard"
+            className="flex h-8 items-center gap-1 rounded-lg border border-emerald-700 bg-emerald-950/60 px-2 text-xs font-extrabold text-amber-300 transition hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+          >
+            <ClipboardList className="h-3.5 w-3.5" />
+            <span>{formatScoreVsPar(cumulativeVsPar)}</span>
+          </button>
+        </div>
+
+        {/* Right Actions */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setClubhouseTab(round.courseId === "daily-9" ? "daily" : "all-time");
+              setClubhouseOpen(true);
+            }}
+            aria-label="Open leaderboards and profile"
+            title="Leaderboards & Profile"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-100 transition hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+          >
+            <Trophy className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            aria-label={muted ? "Unmute sound effects" : "Mute sound effects"}
+            title={muted ? "Unmute" : "Mute"}
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-100 transition hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+          >
+            {muted ? <VolumeX className="h-4 w-4 text-rose-300" /> : <Volume2 className="h-4 w-4" />}
+          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setMenuOpen((o) => !o)}
+              aria-label="Round options"
+              title="Restart or forfeit"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-100 transition hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+            {menuOpen && (
+              <div className="absolute top-11 right-0 z-50 w-48 rounded-xl border border-stone-200 bg-white p-1.5 text-xs font-bold text-slate-800 shadow-xl animate-notice-in">
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction({ kind: "restart_hole" })}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-stone-100"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-emerald-700" />
+                  Restart Hole {currentHole.number}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction({ kind: "restart_round" })}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-stone-100"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 text-amber-600" />
+                  Restart Full Round
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction({ kind: "forfeit_round" })}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-rose-600 hover:bg-rose-50"
+                >
+                  <Flag className="h-3.5 w-3.5" />
+                  Forfeit Round
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Non-blocking Resume Saved Round or Midnight Rollover bar */}
+      {resumableRound && (
+        <div className="z-20 flex items-center justify-between gap-2 bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-950">
+          <span>
+            Unfinished {resumableRound.courseId === "daily-9" ? "Daily 9" : "Pinecrest 9"} round on
+            Hole {resumableRound.holeIndex + 1}.
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setRound(resumableRound);
+                setResumableRound(null);
+              }}
+              className="rounded-lg bg-amber-800 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-amber-900"
+            >
+              Resume
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setResumableRound(null);
+                persistActiveRound(null);
+              }}
+              className="rounded-lg px-1.5 py-1 text-[11px] text-amber-800 hover:bg-amber-200"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {dailyRolloverNotice && (
+        <div className="z-20 flex items-center justify-between gap-2 bg-cyan-100 px-3 py-1.5 text-xs font-semibold text-cyan-950">
+          <span>New local day ({localDateKey})! Today&apos;s Daily 9 challenge is live.</span>
+          <button
+            type="button"
+            onClick={() => startFreshRound("daily-9")}
+            className="rounded-lg bg-cyan-800 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-cyan-900"
+          >
+            Play Today&apos;s Daily 9
+          </button>
+        </div>
+      )}
+
+      {/* Interactive Top-Down Hole Map */}
+      <div className="relative flex flex-1 min-h-0 flex-col">
+        <HoleMap
+          hole={currentHole}
+          discPos={round.discPos}
+          currentSurface={round.currentSurface}
+          aimAngleRad={round.aimAngleRad}
+          wind={round.wind}
+          preview={preview}
+          shotHistory={round.shotHistory}
+          obMarkers={round.obMarkers}
+          animatingThrow={animatingThrow}
+          reducedMotion={reducedMotion}
+          onAimChange={handleAimChange}
+          onThrowAnimationComplete={handleThrowAnimationComplete}
+          showFirstThrowHint={showFirstThrowHint}
+        />
+
+        {/* Floating Throw Result Banner */}
+        {statusBanner && round.status === "playing" && (
+          <div
+            role="status"
+            aria-live="polite"
+            className={`pointer-events-auto absolute bottom-2.5 left-2.5 right-14 z-20 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-lg backdrop-blur-md animate-notice-in sm:right-auto sm:max-w-md ${
+              statusBanner.tone === "ob"
+                ? "border-rose-300 bg-rose-950/90 text-rose-100"
+                : statusBanner.tone === "warn"
+                  ? "border-amber-300 bg-amber-950/90 text-amber-100"
+                  : statusBanner.tone === "good"
+                    ? "border-emerald-300 bg-emerald-950/90 text-emerald-100"
+                    : "border-white/20 bg-slate-950/85 text-white"
+            }`}
+          >
+            <span>{statusBanner.text}</span>
+            <button
+              type="button"
+              onClick={() => setStatusBanner(null)}
+              aria-label="Dismiss status"
+              className="shrink-0 rounded p-0.5 opacity-75 hover:opacity-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Thumb-Zone Control Deck */}
+      <ControlDeck
+        hand={round.hand}
+        effectHand={round.effectHand}
+        deckCount={round.deck.length}
+        discardCount={round.discard.length}
+        selectedDiscId={round.selectedDiscId}
+        selectedEffectId={round.selectedEffectId}
+        aimAngleRad={round.aimAngleRad}
+        preview={preview}
+        disabled={round.status !== "playing" || Boolean(animatingThrow)}
+        onSelectDisc={handleSelectDisc}
+        onSelectEffect={handleSelectEffect}
+        onRotateAim={handleRotateAim}
+        onThrow={handleThrow}
+        onAskCaddy={() => void handleAskCaddy()}
+        caddyLoading={caddyLoading}
+        caddyMessage={caddyMessage}
+        onClearCaddy={() => setCaddyMessage(null)}
+      />
+
+      {/* Between-Hole Summary */}
+      {round.status === "hole_complete" && (
+        <BetweenHoleModal
+          holeNumber={currentHole.number}
+          holeName={currentHole.name}
+          par={currentHole.par}
+          strokes={round.holeStrokes}
+          obCount={round.holeObCount}
+          cumulativeVsPar={cumulativeVsPar}
+          isLastHole={round.holeIndex >= course.holes.length - 1}
+          onNextHole={handleNextHole}
+        />
+      )}
+
+      {/* Final Scorecard Modal */}
+      {round.status === "round_complete" && (
+        <FinalScorecardModal
+          course={course}
+          holeScores={round.holeScores}
+          meta={meta}
+          newlyUnlocked={newlyUnlocked}
+          signedIn={signedIn}
+          displayName={displayName}
+          scoreSubmitted={scoreSubmitted}
+          submittingScore={submittingScore}
+          submitError={submitError}
+          onSubmitLeaderboard={(name) => void handleSubmitLeaderboard(name)}
+          onOpenLeaderboard={() => {
+            setClubhouseTab(round.courseId === "daily-9" ? "daily" : "all-time");
+            setClubhouseOpen(true);
+          }}
+          onPlayAgain={() => startFreshRound(round.courseId)}
+          onSwitchCourse={() =>
+            startFreshRound(round.courseId === "daily-9" ? "pinecrest-9" : "daily-9")
+          }
+        />
+      )}
+
+      {/* In-Progress Scorecard Drawer */}
+      {scorecardDrawerOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Current Scorecard"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl animate-notice-in">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-black text-slate-900">{course.name} Scorecard</h2>
+                <p className="text-xs text-slate-500">{course.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setScorecardDrawerOpen(false)}
+                aria-label="Close scorecard"
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-stone-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 overflow-x-auto rounded-xl border border-stone-200">
+              <table className="w-full text-center text-xs">
+                <thead className="bg-stone-100 text-[10px] font-bold uppercase text-slate-500">
+                  <tr>
+                    <th className="px-2 py-2 text-left">Hole</th>
+                    {course.holes.map((h) => (
+                      <th key={h.number} className="px-1 py-2">
+                        {h.number}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-200 font-semibold">
+                  <tr>
+                    <td className="px-2 py-1.5 text-left text-slate-500">Par</td>
+                    {course.holes.map((h) => (
+                      <td key={h.number} className="px-1 py-1.5 text-slate-600">
+                        {h.par}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr>
+                    <td className="px-2 py-2 text-left text-slate-900">Score</td>
+                    {course.holes.map((h) => {
+                      const entry = round.holeScores.find((s) => s.holeNumber === h.number);
+                      return (
+                        <td key={h.number} className="px-1 py-2 font-bold text-slate-900">
+                          {entry ? entry.strokes : h.number === currentHole.number ? "·" : "—"}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p className="mt-3 text-xs text-slate-500">
+              Tip: Use keyboard <kbd className="rounded bg-stone-100 px-1 font-mono">←/→</kbd> to aim
+              (hold <kbd className="rounded bg-stone-100 px-1 font-mono">Shift</kbd> for ±10°),{" "}
+              <kbd className="rounded bg-stone-100 px-1 font-mono">1–5</kbd> for cards,{" "}
+              <kbd className="rounded bg-stone-100 px-1 font-mono">Q/W/E</kbd> for effects, and{" "}
+              <kbd className="rounded bg-stone-100 px-1 font-mono">Space</kbd> to throw.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Restart / Forfeit / Switch Confirmation Dialog */}
+      {confirmAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm action"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl animate-notice-in">
+            <h2 className="text-base font-black text-slate-900">
+              {confirmAction.kind === "restart_hole"
+                ? `Restart Hole ${currentHole.number}?`
+                : confirmAction.kind === "forfeit_round"
+                  ? "Forfeit Current Round?"
+                  : confirmAction.kind === "switch_course"
+                    ? `Switch to ${confirmAction.target === "daily-9" ? "Daily 9" : "Pinecrest 9"}?`
+                    : "Restart Full Round?"}
+            </h2>
+            <p className="mt-1.5 text-xs text-slate-600">
+              {confirmAction.kind === "restart_hole"
+                ? "Your strokes on this hole will reset to 0 and your effect cards for this hole will refresh."
+                : "Your current round progress will be discarded and a fresh 9-hole round will start."}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="h-10 rounded-xl border border-stone-300 px-4 text-xs font-bold text-slate-700 hover:bg-stone-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmAction}
+                className="h-10 rounded-xl bg-rose-600 px-4 text-xs font-extrabold text-white hover:bg-rose-700"
+              >
+                Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clubhouse / Leaderboard / History / Profile Modal */}
+      {clubhouseOpen && (
+        <LeaderboardModal
+          open={clubhouseOpen}
+          initialTab={clubhouseTab}
+          localDateKey={localDateKey}
+          guestId={guestId}
+          signedIn={signedIn}
+          userEmail={userEmail}
+          displayName={displayName}
+          history={history}
+          meta={meta}
+          onDisplayNameSaved={(newName) => {
+            setDisplayName(newName);
+            if (!signedIn) saveGuestDisplayName(newName);
+          }}
+          onClose={() => setClubhouseOpen(false)}
+        />
+      )}
+    </div>
+  );
+}

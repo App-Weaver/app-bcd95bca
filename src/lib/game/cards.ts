@@ -1,0 +1,453 @@
+import type { DiscThrowCard, DiscType, EffectCard, EffectKind, ThrowType } from "./types";
+
+export const DISC_LABELS: Record<DiscType, { label: string; short: string; color: string; bg: string; border: string; shape: string }> = {
+  distance_driver: {
+    label: "Distance Driver",
+    short: "Driver",
+    color: "#dc2626",
+    bg: "#fef2f2",
+    border: "#fca5a5",
+    shape: "diamond",
+  },
+  fairway_driver: {
+    label: "Fairway Driver",
+    short: "Fairway",
+    color: "#d97706",
+    bg: "#fffbeb",
+    border: "#fcd34d",
+    shape: "hex",
+  },
+  mid_range: {
+    label: "Mid-Range",
+    short: "Mid",
+    color: "#0284c7",
+    bg: "#f0f9ff",
+    border: "#7dd3fc",
+    shape: "square",
+  },
+  putter: {
+    label: "Putter",
+    short: "Putter",
+    color: "#15803d",
+    bg: "#f0fdf4",
+    border: "#86efac",
+    shape: "circle",
+  },
+};
+
+export const THROW_LABELS: Record<ThrowType, { label: string; glyph: string; hint: string }> = {
+  hyzer: { label: "Hyzer", glyph: "↰", hint: "Curves left" },
+  anhyzer: { label: "Anhyzer", glyph: "↱", hint: "Curves right" },
+  flat: { label: "Flat", glyph: "↑", hint: "Straight line" },
+  roller: { label: "Roller", glyph: "⇢", hint: "Touchdown + roll" },
+};
+
+type CardSpec = Omit<DiscThrowCard, "id">;
+
+const DECK_SPECS: CardSpec[] = [
+  // Distance Drivers (4)
+  {
+    discType: "distance_driver",
+    throwType: "hyzer",
+    name: "Driver · Hyzer",
+    shortName: "Max Hyzer",
+    powerFt: 285,
+    variabilityFt: 38,
+    curveFt: 54,
+    rollFt: 8,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Huge 285 ft drive that sweeps hard left. High spread; best on open fairways.",
+  },
+  {
+    discType: "distance_driver",
+    throwType: "anhyzer",
+    name: "Driver · Anhyzer",
+    shortName: "Flex Bomb",
+    powerFt: 275,
+    variabilityFt: 40,
+    curveFt: -50,
+    rollFt: 8,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Long 275 ft turnover drive bending right around doglegs. Sensitive to crosswind.",
+  },
+  {
+    discType: "distance_driver",
+    throwType: "flat",
+    name: "Driver · Flat",
+    shortName: "Power Drive",
+    powerFt: 295,
+    variabilityFt: 42,
+    curveFt: 12,
+    rollFt: 10,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Maximum 295 ft straight distance with slight late left fade and wide landing zone.",
+  },
+  {
+    discType: "distance_driver",
+    throwType: "roller",
+    name: "Driver · Roller",
+    shortName: "Sky Roller",
+    powerFt: 185,
+    variabilityFt: 34,
+    curveFt: -14,
+    rollFt: 95,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Lands at 185 ft then rolls +95 ft low under tree canopies. Watch for OB paths!",
+  },
+
+  // Fairway Drivers (5)
+  {
+    discType: "fairway_driver",
+    throwType: "hyzer",
+    name: "Fairway · Hyzer",
+    shortName: "Control Hyzer",
+    powerFt: 230,
+    variabilityFt: 26,
+    curveFt: 40,
+    rollFt: 6,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Reliable 230 ft left-curving fairway shot with solid accuracy.",
+  },
+  {
+    discType: "fairway_driver",
+    throwType: "anhyzer",
+    name: "Fairway · Anhyzer",
+    shortName: "Carve Right",
+    powerFt: 225,
+    variabilityFt: 28,
+    curveFt: -38,
+    rollFt: 6,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Controlled 225 ft right-bending line for sweeping right doglegs.",
+  },
+  {
+    discType: "fairway_driver",
+    throwType: "flat",
+    name: "Fairway · Flat",
+    shortName: "Laser Fairway",
+    powerFt: 235,
+    variabilityFt: 24,
+    curveFt: 6,
+    rollFt: 6,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Dead-straight 235 ft fairway driver for tight wooded gaps.",
+  },
+  {
+    discType: "fairway_driver",
+    throwType: "flat",
+    name: "Fairway · Flat",
+    shortName: "Tunnel Drive",
+    powerFt: 215,
+    variabilityFt: 21,
+    curveFt: 4,
+    rollFt: 4,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Precision 215 ft straight fairway shot with tight variability.",
+  },
+  {
+    discType: "fairway_driver",
+    throwType: "roller",
+    name: "Fairway · Roller",
+    shortName: "Low Roller",
+    powerFt: 145,
+    variabilityFt: 24,
+    curveFt: -8,
+    rollFt: 75,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Touches down at 145 ft and rolls +75 ft straight along the ground.",
+  },
+
+  // Mid-Range (6)
+  {
+    discType: "mid_range",
+    throwType: "hyzer",
+    name: "Mid-Range · Hyzer",
+    shortName: "Spike Hyzer",
+    powerFt: 165,
+    variabilityFt: 17,
+    curveFt: 28,
+    rollFt: 0,
+    canPutt: true,
+    puttBonus: 0.9,
+    tooltip: "Accurate 165 ft approach curving left and sticking on landing. Can run long putts.",
+  },
+  {
+    discType: "mid_range",
+    throwType: "anhyzer",
+    name: "Mid-Range · Anhyzer",
+    shortName: "Glide Right",
+    powerFt: 160,
+    variabilityFt: 18,
+    curveFt: -26,
+    rollFt: 0,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Smooth 160 ft right-gliding mid-range to bend around guardian trees.",
+  },
+  {
+    discType: "mid_range",
+    throwType: "flat",
+    name: "Mid-Range · Flat",
+    shortName: "Point & Shoot",
+    powerFt: 170,
+    variabilityFt: 15,
+    curveFt: 2,
+    rollFt: 2,
+    canPutt: true,
+    puttBonus: 1.0,
+    tooltip: "Ultra-straight 170 ft mid-range approach with tight spread. Can hole out from range.",
+  },
+  {
+    discType: "mid_range",
+    throwType: "flat",
+    name: "Mid-Range · Flat",
+    shortName: "Island Mid",
+    powerFt: 145,
+    variabilityFt: 13,
+    curveFt: 0,
+    rollFt: 0,
+    canPutt: true,
+    puttBonus: 1.05,
+    tooltip: "Pinpoint 145 ft flat approach that sits right where it lands. Great for island greens.",
+  },
+  {
+    discType: "mid_range",
+    throwType: "hyzer",
+    name: "Mid-Range · Hyzer",
+    shortName: "Chip Hyzer",
+    powerFt: 125,
+    variabilityFt: 12,
+    curveFt: 18,
+    rollFt: 0,
+    canPutt: true,
+    puttBonus: 1.05,
+    tooltip: "Short 125 ft left-fading pitch into the green with very low spread.",
+  },
+  {
+    discType: "mid_range",
+    throwType: "roller",
+    name: "Mid-Range · Roller",
+    shortName: "Scramble Roll",
+    powerFt: 90,
+    variabilityFt: 16,
+    curveFt: 0,
+    rollFt: 55,
+    canPutt: false,
+    puttBonus: 0,
+    tooltip: "Compact 90 ft air shot plus +55 ft roll to escape tight rough or low branches.",
+  },
+
+  // Putters (5)
+  {
+    discType: "putter",
+    throwType: "flat",
+    name: "Putter · Flat",
+    shortName: "Chain Seeker",
+    powerFt: 75,
+    variabilityFt: 7,
+    curveFt: 0,
+    rollFt: 0,
+    canPutt: true,
+    puttBonus: 1.35,
+    tooltip: "Crisp 75 ft straight putt with strong chain-capture accuracy.",
+  },
+  {
+    discType: "putter",
+    throwType: "flat",
+    name: "Putter · Flat",
+    shortName: "Circle Putt",
+    powerFt: 55,
+    variabilityFt: 5,
+    curveFt: 0,
+    rollFt: 0,
+    canPutt: true,
+    puttBonus: 1.45,
+    tooltip: "Deadly accurate 55 ft inside-the-circle putt designed to lock into the chains.",
+  },
+  {
+    discType: "putter",
+    throwType: "hyzer",
+    name: "Putter · Hyzer",
+    shortName: "Hyzer Putt",
+    powerFt: 95,
+    variabilityFt: 9,
+    curveFt: 12,
+    rollFt: 0,
+    canPutt: true,
+    puttBonus: 1.25,
+    tooltip: "95 ft hyzer putt/upshot that resists wind and drops softly near the pin.",
+  },
+  {
+    discType: "putter",
+    throwType: "anhyzer",
+    name: "Putter · Anhyzer",
+    shortName: "Float Putt",
+    powerFt: 90,
+    variabilityFt: 10,
+    curveFt: -12,
+    rollFt: 0,
+    canPutt: true,
+    puttBonus: 1.2,
+    tooltip: "90 ft anhyzer float around an obstacle with gentle right drift into the basket.",
+  },
+  {
+    discType: "putter",
+    throwType: "flat",
+    name: "Putter · Flat",
+    shortName: "Approach Putt",
+    powerFt: 115,
+    variabilityFt: 10,
+    curveFt: 2,
+    rollFt: 0,
+    canPutt: true,
+    puttBonus: 1.25,
+    tooltip: "115 ft driving putter for long jump-putts and safe layups.",
+  },
+];
+
+type EffectSpec = Omit<EffectCard, "id">;
+
+const EFFECT_SPECS: EffectSpec[] = [
+  {
+    kind: "long_run_up",
+    name: "Long Run Up",
+    shortTag: "+10% PWR",
+    badge: "Power",
+    tooltip: "Adds +10% throw power to reach across water or attack long par 4s and 5s.",
+  },
+  {
+    kind: "tailwind_surge",
+    name: "Tailwind Surge",
+    shortTag: "Tailwind",
+    badge: "Wind",
+    tooltip: "Shifts wind into a 6 mph tailwind aligned with your aim for extra carry.",
+    modifiesWind: true,
+  },
+  {
+    kind: "calm_breeze",
+    name: "Calm Breeze",
+    shortTag: "-75% Wind",
+    badge: "Wind",
+    tooltip: "Calms the current wind speed by 75% for this throw—ideal for island greens.",
+    modifiesWind: true,
+  },
+  {
+    kind: "crosswind_twist",
+    name: "Wind Shift",
+    shortTag: "Rotate 90°",
+    badge: "Wind",
+    tooltip: "Rotates the current wind direction 90° clockwise to turn headwinds into cross-drift.",
+    modifiesWind: true,
+  },
+  {
+    kind: "ground_roller",
+    name: "Roller",
+    shortTag: "+50ft Roll",
+    badge: "Roll",
+    tooltip: "Your disc keeps rolling +50 ft forward after landing to squeeze extra fairway yardage.",
+  },
+  {
+    kind: "laser_focus",
+    name: "Laser Focus",
+    shortTag: "-35% Spread",
+    badge: "Accuracy",
+    tooltip: "Tightens landing variability by 35% to thread tight trees or stick island greens.",
+  },
+  {
+    kind: "tree_shield",
+    name: "Lucky Kick",
+    shortTag: "Tree Glance",
+    badge: "Safety",
+    tooltip: "Glances past the first tree hit, keeping 70% of your flight instead of dropping short.",
+  },
+  {
+    kind: "chain_magnet",
+    name: "Chain Magnet",
+    shortTag: "+30% Putt",
+    badge: "Putt",
+    tooltip: "Expands basket chain-capture radius by 30% on puttable cards.",
+  },
+];
+
+export function shuffleWithRng<T>(items: T[], rng: () => number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+export function createInitialDeck(rng: () => number = Math.random): DiscThrowCard[] {
+  const cards: DiscThrowCard[] = DECK_SPECS.map((spec, idx) => ({
+    ...spec,
+    id: `disc-${idx + 1}-${spec.discType}-${spec.throwType}`,
+  }));
+  return shuffleWithRng(cards, rng);
+}
+
+export function drawUpToHandSize(
+  hand: DiscThrowCard[],
+  deck: DiscThrowCard[],
+  discard: DiscThrowCard[],
+  targetSize = 5,
+  rng: () => number = Math.random,
+): { hand: DiscThrowCard[]; deck: DiscThrowCard[]; discard: DiscThrowCard[]; reshuffled: boolean } {
+  const nextHand = [...hand];
+  let nextDeck = [...deck];
+  let nextDiscard = [...discard];
+  let reshuffled = false;
+
+  while (nextHand.length < targetSize) {
+    if (nextDeck.length === 0) {
+      if (nextDiscard.length === 0) break;
+      nextDeck = shuffleWithRng(nextDiscard, rng);
+      nextDiscard = [];
+      reshuffled = true;
+    }
+    const card = nextDeck.shift();
+    if (card) nextHand.push(card);
+  }
+
+  return { hand: nextHand, deck: nextDeck, discard: nextDiscard, reshuffled };
+}
+
+export function dealEffectHand(
+  holeNumber: number,
+  count = 3,
+  rng: () => number = Math.random,
+): EffectCard[] {
+  const shuffled = shuffleWithRng(EFFECT_SPECS, rng);
+  return shuffled.slice(0, count).map((spec, idx) => ({
+    ...spec,
+    id: `fx-h${holeNumber}-${idx}-${spec.kind}`,
+  }));
+}
+
+export function getEffectAccent(kind: EffectKind): { bg: string; border: string; text: string } {
+  switch (kind) {
+    case "long_run_up":
+      return { bg: "#fef2f2", border: "#fca5a5", text: "#b91c1c" };
+    case "tailwind_surge":
+    case "calm_breeze":
+    case "crosswind_twist":
+      return { bg: "#ecfeff", border: "#67e8f9", text: "#0e7490" };
+    case "ground_roller":
+      return { bg: "#fff7ed", border: "#fdba74", text: "#c2410c" };
+    case "laser_focus":
+      return { bg: "#eef2ff", border: "#a5b4fc", text: "#4338ca" };
+    case "tree_shield":
+      return { bg: "#f0fdf4", border: "#86efac", text: "#15803d" };
+    case "chain_magnet":
+      return { bg: "#fefce8", border: "#fde047", text: "#a16207" };
+  }
+}
