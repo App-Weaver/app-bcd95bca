@@ -57,6 +57,7 @@ export type ThrowType = "hyzer" | "anhyzer" | "flat" | "roller";
 
 export type DiscThrowCard = {
   id: string;
+  cardType: "disc";
   discType: DiscType;
   throwType: ThrowType;
   name: string;
@@ -88,6 +89,7 @@ export type EffectKind =
 
 export type EffectCard = {
   id: string;
+  cardType: "effect";
   kind: EffectKind;
   name: string;
   shortTag: string;
@@ -96,6 +98,8 @@ export type EffectCard = {
   /** If true, modifies hole wind immediately or for the shot */
   modifiesWind?: boolean;
 };
+
+export type HandCard = DiscThrowCard | EffectCard;
 
 export type SurfaceKind = "tee" | "fairway" | "rough" | "water_ob" | "path_ob" | "chains";
 
@@ -177,10 +181,9 @@ export type RoundState = {
   holeTreeHits: number;
   wind: WindState;
   aimAngleRad: number;
-  deck: DiscThrowCard[];
-  hand: DiscThrowCard[];
-  discard: DiscThrowCard[];
-  effectHand: EffectCard[];
+  deck: HandCard[];
+  hand: HandCard[];
+  discard: HandCard[];
   selectedDiscId: string | null;
   selectedEffectId: string | null;
   holeScores: HoleScoreEntry[];

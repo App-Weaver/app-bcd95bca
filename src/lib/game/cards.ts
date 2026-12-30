@@ -1,4 +1,4 @@
-import type { DiscThrowCard, DiscType, EffectCard, EffectKind, ThrowType } from "./types";
+import type { DiscThrowCard, DiscType, EffectCard, EffectKind, HandCard, ThrowType } from "./types";
 
 export const DISC_LABELS: Record<DiscType, { label: string; short: string; color: string; bg: string; border: string; shape: string }> = {
   distance_driver: {
@@ -42,7 +42,7 @@ export const THROW_LABELS: Record<ThrowType, { label: string; glyph: string; hin
   roller: { label: "Roller", glyph: "⇢", hint: "Touchdown + roll" },
 };
 
-type CardSpec = Omit<DiscThrowCard, "id">;
+type CardSpec = Omit<DiscThrowCard, "id" | "cardType">;
 
 const DECK_SPECS: CardSpec[] = [
   // Distance Drivers (4)
@@ -314,7 +314,7 @@ const DECK_SPECS: CardSpec[] = [
   },
 ];
 
-type EffectSpec = Omit<EffectCard, "id">;
+type EffectSpec = Omit<EffectCard, "id" | "cardType">;
 
 const EFFECT_SPECS: EffectSpec[] = [
   {
@@ -387,21 +387,27 @@ export function shuffleWithRng<T>(items: T[], rng: () => number): T[] {
   return copy;
 }
 
-export function createInitialDeck(rng: () => number = Math.random): DiscThrowCard[] {
-  const cards: DiscThrowCard[] = DECK_SPECS.map((spec, idx) => ({
+export function createInitialDeck(rng: () => number = Math.random): HandCard[] {
+  const discCards: DiscThrowCard[] = DECK_SPECS.map((spec, idx) => ({
     ...spec,
+    cardType: "disc",
     id: `disc-${idx + 1}-${spec.discType}-${spec.throwType}`,
   }));
-  return shuffleWithRng(cards, rng);
+  const effectCards: EffectCard[] = EFFECT_SPECS.map((spec, idx) => ({
+    ...spec,
+    cardType: "effect",
+    id: `fx-${idx + 1}-${spec.kind}`,
+  }));
+  return shuffleWithRng<HandCard>([...discCards, ...effectCards], rng);
 }
 
 export function drawUpToHandSize(
-  hand: DiscThrowCard[],
-  deck: DiscThrowCard[],
-  discard: DiscThrowCard[],
+  hand: HandCard[],
+  deck: HandCard[],
+  discard: HandCard[],
   targetSize = 5,
   rng: () => number = Math.random,
-): { hand: DiscThrowCard[]; deck: DiscThrowCard[]; discard: DiscThrowCard[]; reshuffled: boolean } {
+): { hand: HandCard[]; deck: HandCard[]; discard: HandCard[]; reshuffled: boolean } {
   const nextHand = [...hand];
   let nextDeck = [...deck];
   let nextDiscard = [...discard];
@@ -418,19 +424,24 @@ export function drawUpToHandSize(
     if (card) nextHand.push(card);
   }
 
-  return { hand: nextHand, deck: nextDeck, discard: nextDiscard, reshuffled };
-}
+  // Guarantee at least one playable disc+throw card in hand so the player is never soft-locked
+  if (nextHand.length > 0 && !nextHand.some((c) => c.cardType === "disc")) {
+    let discIdx = nextDeck.findIndex((c) => c.cardType === "disc");
+    if (discIdx === -1 && nextDiscard.length > 0) {
+      nextDeck = [...nextDeck, ...shuffleWithRng(nextDiscard, rng)];
+      nextDiscard = [];
+      reshuffled = true;
+      discIdx = nextDeck.findIndex((c) => c.cardType === "disc");
+    }
+    if (discIdx !== -1) {
+      const [guaranteedDisc] = nextDeck.splice(discIdx, 1);
+      const displaced = nextHand.pop();
+      if (displaced) nextDeck.push(displaced);
+      nextHand.push(guaranteedDisc);
+    }
+  }
 
-export function dealEffectHand(
-  holeNumber: number,
-  count = 3,
-  rng: () => number = Math.random,
-): EffectCard[] {
-  const shuffled = shuffleWithRng(EFFECT_SPECS, rng);
-  return shuffled.slice(0, count).map((spec, idx) => ({
-    ...spec,
-    id: `fx-h${holeNumber}-${idx}-${spec.kind}`,
-  }));
+  return { hand: nextHand, deck: nextDeck, discard: nextDiscard, reshuffled };
 }
 
 export function getEffectAccent(kind: EffectKind): { bg: string; border: string; text: string } {

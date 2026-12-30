@@ -1,4 +1,4 @@
-import { createInitialDeck, dealEffectHand, drawUpToHandSize } from "./cards";
+import { createInitialDeck, drawUpToHandSize } from "./cards";
 import { getCourse } from "./courses";
 import { createSeededRng, getLocalDateKey } from "./daily";
 import { angleBetween } from "./physics";
@@ -17,7 +17,6 @@ export function createNewRound(courseId: CourseId, dailyDate?: string): RoundSta
 
   const fullDeck = createInitialDeck(rng);
   const { hand, deck, discard } = drawUpToHandSize([], fullDeck, [], 5, rng);
-  const effectHand = dealEffectHand(1, 3, rng);
 
   const initialAim = angleBetween(firstHole.tee, firstHole.basket);
 
@@ -36,7 +35,6 @@ export function createNewRound(courseId: CourseId, dailyDate?: string): RoundSta
     deck,
     hand,
     discard,
-    effectHand,
     selectedDiscId: null,
     selectedEffectId: null,
     holeScores: [],
@@ -56,12 +54,6 @@ export function advanceToHole(state: RoundState, nextHoleIndex: number): RoundSt
     return { ...state, status: "round_complete" };
   }
 
-  const rng =
-    state.courseId === "daily-9" && state.dailyDate
-      ? createSeededRng(`discards-fx:${state.dailyDate}:h${hole.number}`)
-      : Math.random;
-
-  const effectHand = dealEffectHand(hole.number, 3, rng);
   const drawn = drawUpToHandSize(state.hand, state.deck, state.discard, 5, Math.random);
 
   return {
@@ -78,7 +70,6 @@ export function advanceToHole(state: RoundState, nextHoleIndex: number): RoundSt
     hand: drawn.hand,
     deck: drawn.deck,
     discard: drawn.discard,
-    effectHand,
     selectedDiscId: null,
     selectedEffectId: null,
     shotHistory: [],
@@ -93,13 +84,8 @@ export function restartCurrentHole(state: RoundState): RoundState {
   const hole = course.holes[state.holeIndex];
   if (!hole) return state;
 
-  const rng =
-    state.courseId === "daily-9" && state.dailyDate
-      ? createSeededRng(`discards-fx:${state.dailyDate}:h${hole.number}`)
-      : Math.random;
-
-  const effectHand = dealEffectHand(hole.number, 3, rng);
   const filteredScores = state.holeScores.filter((h) => h.holeNumber !== hole.number);
+  const drawn = drawUpToHandSize(state.hand, state.deck, state.discard, 5, Math.random);
 
   return {
     ...state,
@@ -111,7 +97,9 @@ export function restartCurrentHole(state: RoundState): RoundState {
     holeTreeHits: 0,
     wind: { ...hole.baseWind },
     aimAngleRad: angleBetween(hole.tee, hole.basket),
-    effectHand,
+    hand: drawn.hand,
+    deck: drawn.deck,
+    discard: drawn.discard,
     selectedDiscId: null,
     selectedEffectId: null,
     holeScores: filteredScores,
@@ -163,13 +151,29 @@ export function saveGuestDisplayName(name: string): void {
   }
 }
 
+export function isValidSharedDeckRound(raw: unknown): raw is RoundState {
+  if (!raw || typeof raw !== "object") return false;
+  const candidate = raw as Partial<RoundState>;
+  if (!candidate.courseId || !Array.isArray(candidate.hand) || !Array.isArray(candidate.deck) || !Array.isArray(candidate.discard)) {
+    return false;
+  }
+  const allCards = [...candidate.hand, ...candidate.deck, ...candidate.discard];
+  return allCards.every(
+    (c) =>
+      Boolean(c) &&
+      typeof c === "object" &&
+      ("cardType" in c) &&
+      (c.cardType === "disc" || c.cardType === "effect"),
+  );
+}
+
 export function loadLocalActiveRound(): RoundState | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(LOCAL_ACTIVE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as RoundState;
-    if (!parsed || !parsed.courseId || !Array.isArray(parsed.hand)) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isValidSharedDeckRound(parsed)) return null;
     return parsed;
   } catch {
     return null;

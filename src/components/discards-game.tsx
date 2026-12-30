@@ -31,6 +31,7 @@ import {
   advanceToHole,
   createNewRound,
   getOrCreateGuestId,
+  isValidSharedDeckRound,
   loadGuestDisplayName,
   loadLocalActiveRound,
   loadLocalHistory,
@@ -178,6 +179,7 @@ export function DiscardsGame() {
         }
         if (
           prog.activeRound &&
+          isValidSharedDeckRound(prog.activeRound) &&
           prog.activeRound.status !== "round_complete" &&
           (prog.activeRound.holeIndex > 0 || prog.activeRound.holeStrokes > 0)
         ) {
@@ -230,14 +232,15 @@ export function DiscardsGame() {
   );
   const currentHole = course.holes[round.holeIndex] ?? course.holes[0];
 
-  const selectedDisc = useMemo(
-    () => round.hand.find((c) => c.id === round.selectedDiscId) ?? null,
-    [round.hand, round.selectedDiscId],
-  );
-  const selectedEffect = useMemo(
-    () => round.effectHand.find((e) => e.id === round.selectedEffectId) ?? null,
-    [round.effectHand, round.selectedEffectId],
-  );
+  const selectedDisc = useMemo(() => {
+    const found = round.hand.find((c) => c.id === round.selectedDiscId);
+    return found && found.cardType === "disc" ? found : null;
+  }, [round.hand, round.selectedDiscId]);
+
+  const selectedEffect = useMemo(() => {
+    const found = round.hand.find((c) => c.id === round.selectedEffectId);
+    return found && found.cardType === "effect" ? found : null;
+  }, [round.hand, round.selectedEffectId]);
 
   const preview = useMemo(() => {
     if (!selectedDisc || round.status !== "playing") return null;
@@ -360,14 +363,14 @@ export function DiscardsGame() {
 
     setRound((prev) => {
       const hole = getCourse(prev.courseId, prev.dailyDate).holes[prev.holeIndex];
-      const remainingHand = prev.hand.filter((c) => c.id !== usedDiscId);
-      const playedCard = prev.hand.find((c) => c.id === usedDiscId);
-      const nextDiscard = playedCard ? [...prev.discard, playedCard] : prev.discard;
+      const playedIds = new Set<string>([usedDiscId]);
+      if (usedEffectId) playedIds.add(usedEffectId);
+
+      const remainingHand = prev.hand.filter((c) => !playedIds.has(c.id));
+      const playedCards = prev.hand.filter((c) => playedIds.has(c.id));
+      const nextDiscard = [...prev.discard, ...playedCards];
 
       const drawn = drawUpToHandSize(remainingHand, prev.deck, nextDiscard, 5);
-      const nextEffects = usedEffectId
-        ? prev.effectHand.filter((e) => e.id !== usedEffectId)
-        : prev.effectHand;
 
       const nextShotHistory = [
         ...prev.shotHistory,
@@ -425,7 +428,6 @@ export function DiscardsGame() {
         hand: drawn.hand,
         deck: drawn.deck,
         discard: drawn.discard,
-        effectHand: nextEffects,
         selectedDiscId: null,
         selectedEffectId: null,
         holeScores: nextHoleScores,
@@ -644,8 +646,12 @@ export function DiscardsGame() {
           surface: round.currentSurface,
           windMph: round.wind.speedMph,
           windDir: windLabel(round.wind.directionDeg),
-          hand: round.hand.map((c) => `${c.shortName} (${c.name}, ${c.powerFt}ft, ±${c.variabilityFt}ft)`),
-          effects: round.effectHand.map((e) => `${e.name} (${e.shortTag})`),
+          hand: round.hand
+            .filter((c) => c.cardType === "disc")
+            .map((c) => `${c.shortName} (${c.name}, ${c.powerFt}ft, ±${c.variabilityFt}ft)`),
+          effects: round.hand
+            .filter((c) => c.cardType === "effect")
+            .map((e) => `${e.name} (${e.shortTag})`),
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; tip?: string; message?: string };
@@ -668,7 +674,7 @@ export function DiscardsGame() {
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const h = Math.round(entry.contentRect.height);
-        if (h > 60) setDockHeight(Math.min(285, h));
+        if (h > 60) setDockHeight(Math.min(360, h));
       }
     });
     ro.observe(el);
@@ -699,13 +705,13 @@ export function DiscardsGame() {
         handleRotateAim(e.shiftKey ? 10 : 2);
       } else if (e.key >= "1" && e.key <= "5") {
         const card = round.hand[Number(e.key) - 1];
-        if (card) handleSelectDisc(card.id);
-      } else if (e.key.toLowerCase() === "q" && round.effectHand[0]) {
-        handleSelectEffect(round.effectHand[0].id);
-      } else if (e.key.toLowerCase() === "w" && round.effectHand[1]) {
-        handleSelectEffect(round.effectHand[1].id);
-      } else if (e.key.toLowerCase() === "e" && round.effectHand[2]) {
-        handleSelectEffect(round.effectHand[2].id);
+        if (card) {
+          if (card.cardType === "disc") {
+            handleSelectDisc(card.id);
+          } else {
+            handleSelectEffect(card.id);
+          }
+        }
       } else if (e.key === "Enter" || e.key === " ") {
         if (tag === "BUTTON") return;
         e.preventDefault();
@@ -720,7 +726,6 @@ export function DiscardsGame() {
     confirmAction,
     round.status,
     round.hand,
-    round.effectHand,
     animatingThrow,
     handleRotateAim,
     handleSelectDisc,
@@ -1007,7 +1012,6 @@ export function DiscardsGame() {
       <div ref={dockRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
         <ControlDeck
           hand={round.hand}
-          effectHand={round.effectHand}
           deckCount={round.deck.length}
           discardCount={round.discard.length}
           selectedDiscId={round.selectedDiscId}
