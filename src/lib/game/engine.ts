@@ -79,6 +79,26 @@ export function advanceToHole(state: RoundState, nextHoleIndex: number): RoundSt
   };
 }
 
+export function discardHandAndRedraw(
+  state: RoundState,
+  rng: () => number = Math.random,
+): { nextState: RoundState; reshuffled: boolean } {
+  const nextDiscard = [...state.discard, ...state.hand];
+  const drawn = drawUpToHandSize([], state.deck, nextDiscard, 5, rng);
+
+  return {
+    reshuffled: drawn.reshuffled,
+    nextState: {
+      ...state,
+      hand: drawn.hand,
+      deck: drawn.deck,
+      discard: drawn.discard,
+      selectedDiscId: null,
+      selectedEffectId: null,
+    },
+  };
+}
+
 export function restartCurrentHole(state: RoundState): RoundState {
   const course = getCourse(state.courseId, state.dailyDate);
   const hole = course.holes[state.holeIndex];

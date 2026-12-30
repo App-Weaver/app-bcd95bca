@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Layers,
+  RefreshCw,
   Sparkles,
   Target,
   X,
@@ -33,6 +34,7 @@ type ControlDeckProps = {
   onSelectEffect: (id: string) => void;
   onRotateAim: (deltaDeg: number) => void;
   onThrow: () => void;
+  onDiscardHand: () => void;
   onAskCaddy: () => void;
   caddyLoading: boolean;
   caddyMessage: string | null;
@@ -67,6 +69,7 @@ export function ControlDeck({
   onSelectEffect,
   onRotateAim,
   onThrow,
+  onDiscardHand,
   onAskCaddy,
   caddyLoading,
   caddyMessage,
@@ -414,6 +417,21 @@ export function ControlDeck({
                 {deckCount}/{discardCount}
               </span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setInspectedCardId(null);
+                onDiscardHand();
+              }}
+              disabled={disabled}
+              title="Discard current hand and draw 5 new cards"
+              aria-label="Discard hand and draw 5 new cards"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-xl border border-amber-300/40 bg-slate-900/92 px-2.5 text-xs font-extrabold text-amber-200 transition hover:bg-slate-800 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+            >
+              <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Redraw</span>
+            </button>
 
             <button
               type="button"

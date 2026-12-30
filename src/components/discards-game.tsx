@@ -30,6 +30,7 @@ import { getLocalDateKey, msUntilLocalMidnight } from "@/lib/game/daily";
 import {
   advanceToHole,
   createNewRound,
+  discardHandAndRedraw,
   getOrCreateGuestId,
   isValidSharedDeckRound,
   loadGuestDisplayName,
@@ -304,6 +305,22 @@ export function DiscardsGame() {
       selectedEffectId: prev.selectedEffectId === id ? null : id,
     }));
   }, []);
+
+  const handleDiscardHand = useCallback(() => {
+    if (round.status !== "playing" || animatingThrow) return;
+    playCardSelect(false);
+    setResumableRound(null);
+    setCaddyMessage(null);
+    const { nextState, reshuffled } = discardHandAndRedraw(round);
+    setRound(nextState);
+    persistActiveRound(nextState);
+    setStatusBanner({
+      text: reshuffled
+        ? "Discarded hand, reshuffled deck, and drew 5 new cards."
+        : "Discarded hand and drew 5 new cards.",
+      tone: "neutral",
+    });
+  }, [round, animatingThrow, persistActiveRound]);
 
   const handleAimChange = useCallback((newAngleRad: number) => {
     setRound((prev) => ({ ...prev, aimAngleRad: newAngleRad }));
@@ -1023,6 +1040,7 @@ export function DiscardsGame() {
           onSelectEffect={handleSelectEffect}
           onRotateAim={handleRotateAim}
           onThrow={handleThrow}
+          onDiscardHand={handleDiscardHand}
           onAskCaddy={() => void handleAskCaddy()}
           caddyLoading={caddyLoading}
           caddyMessage={caddyMessage}
