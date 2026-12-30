@@ -39,6 +39,8 @@ type HoleMapProps = {
 };
 
 const ZOOM_IN_NOTCH = 1.22;
+const AIM_DRAG_DEADZONE_PX = 6;
+const AIM_DRAG_SENSITIVITY_PX = 240;
 
 const SURFACE_BADGE: Record<SurfaceKind, { label: string; color: string; bg: string }> = {
   tee: { label: "TEE", color: "#166534", bg: "#dcfce7" },
@@ -118,9 +120,22 @@ export function HoleMap({
   const pointerRef = useRef<{
     mode: "none" | "pan" | "aim";
     pointerId: number | null;
+    startX: number;
+    startY: number;
     lastX: number;
     lastY: number;
-  }>({ mode: "none", pointerId: null, lastX: 0, lastY: 0 });
+    hasDragged: boolean;
+    aimRad: number;
+  }>({
+    mode: "none",
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    lastX: 0,
+    lastY: 0,
+    hasDragged: false,
+    aimRad: aimAngleRad,
+  });
 
   // Vertical center of the unobstructed map area (between floating top HUD and docked bottom cards)
   const safeCenterY = useCallback(
@@ -286,18 +301,6 @@ export function HoleMap({
       throwData: animatingThrow,
     };
   }, [animatingThrow, reducedMotion, onThrowAnimationComplete]);
-
-  const screenToWorld = useCallback(
-    (sx: number, sy: number): Point => {
-      const cam = cameraRef.current;
-      const cyScreen = safeCenterY(size.h);
-      return {
-        x: (sx - size.w / 2) / cam.zoom + cam.cx,
-        y: (sy - cyScreen) / cam.zoom + cam.cy,
-      };
-    },
-    [size.w, size.h, safeCenterY],
-  );
 
   const worldToScreen = useCallback(
     (wx: number, wy: number): Point => {
@@ -856,14 +859,18 @@ export function HoleMap({
     const sy = e.clientY - rect.top;
 
     const handleScreen = worldToScreen(getAimHandleWorld().x, getAimHandleWorld().y);
-    const nearAimHandle = Math.hypot(sx - handleScreen.x, sy - handleScreen.y) <= 28;
+    const nearAimHandle = Math.hypot(sx - handleScreen.x, sy - handleScreen.y) <= 34;
 
     e.currentTarget.setPointerCapture(e.pointerId);
     pointerRef.current = {
       mode: nearAimHandle && !animatingThrow ? "aim" : "pan",
       pointerId: e.pointerId,
+      startX: sx,
+      startY: sy,
       lastX: sx,
       lastY: sy,
+      hasDragged: false,
+      aimRad: aimAngleRad,
     };
   };
 
@@ -875,8 +882,26 @@ export function HoleMap({
     const sy = e.clientY - rect.top;
 
     if (ptr.mode === "aim") {
-      const worldPt = screenToWorld(sx, sy);
-      onAimChange(Math.atan2(worldPt.y - discPos.y, worldPt.x - discPos.x));
+      if (!ptr.hasDragged) {
+        if (Math.hypot(sx - ptr.startX, sy - ptr.startY) < AIM_DRAG_DEADZONE_PX) {
+          return;
+        }
+        ptr.hasDragged = true;
+        ptr.lastX = sx;
+        ptr.lastY = sy;
+        return;
+      }
+
+      const dx = sx - ptr.lastX;
+      const dy = sy - ptr.lastY;
+      // Project drag delta onto the tangent perpendicular to current aim so aim rotates smoothly without snapping
+      const tangentX = -Math.sin(ptr.aimRad);
+      const tangentY = Math.cos(ptr.aimRad);
+      const tangentDelta = dx * tangentX + dy * tangentY;
+      if (tangentDelta !== 0) {
+        ptr.aimRad += tangentDelta / AIM_DRAG_SENSITIVITY_PX;
+        onAimChange(ptr.aimRad);
+      }
     } else if (ptr.mode === "pan") {
       const dx = sx - ptr.lastX;
       const dy = sy - ptr.lastY;
