@@ -70,7 +70,7 @@ const FlightDiagram = memo(function FlightDiagram({
   return (
     <svg
       viewBox="0 0 88 64"
-      className="w-full flex-1 rounded-lg border border-emerald-900/20 bg-gradient-to-b from-emerald-900 to-emerald-950"
+      className="min-h-0 w-full flex-1 rounded-lg border border-emerald-900/20 bg-gradient-to-b from-emerald-900 to-emerald-950"
       aria-hidden="true"
     >
       {/* Fairway corridor & centerline */}
@@ -280,8 +280,8 @@ export type DiscCardFaceProps = {
   handIndex: number;
   shortcutLabel: string;
   selected: boolean;
+  isFront: boolean;
   disabled: boolean;
-  fanAngleDeg: number;
   onSelect: (id: string) => void;
   onShowInfo: (title: string, body: string) => void;
   onCardKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>, handIndex: number) => void;
@@ -293,8 +293,8 @@ export const DiscCardFace = memo(function DiscCardFace({
   handIndex,
   shortcutLabel,
   selected,
+  isFront,
   disabled,
-  fanAngleDeg,
   onSelect,
   onShowInfo,
   onCardKeyDown,
@@ -309,16 +309,16 @@ export const DiscCardFace = memo(function DiscCardFace({
       data-card-kind="disc"
       data-card-id={card.id}
       data-selected={selected ? "true" : "false"}
-      style={{ "--fan-angle": `${fanAngleDeg}deg` } as React.CSSProperties}
-      className={`tcg-hand-card group relative flex aspect-[5/7] w-[86px] shrink-0 flex-col rounded-xl border-2 bg-[#fdfcf8] shadow-xl transition-all duration-200 ease-out sm:w-[116px] md:w-[126px] ${
+      data-front={isFront ? "true" : "false"}
+      className={`tcg-hand-card group relative flex h-[120px] w-[86px] shrink-0 flex-col overflow-hidden rounded-xl border-2 bg-[#fdfcf8] transition-[box-shadow,border-color,filter] duration-150 ease-out active:brightness-[0.98] sm:h-[162px] sm:w-[116px] md:h-[176px] md:w-[126px] ${
         selected
-          ? "z-30 -translate-y-4 scale-[1.06] border-emerald-500 shadow-[0_16px_30px_rgba(6,78,59,0.5)] ring-2 ring-amber-300"
-          : "z-10 border-stone-300/95 hover:z-30 hover:-translate-y-3 hover:scale-[1.04] hover:border-emerald-400 focus-within:z-35 focus-within:-translate-y-4 focus-within:scale-[1.06]"
+          ? "border-emerald-500 shadow-[0_14px_28px_rgba(6,78,59,0.55)] ring-2 ring-amber-300"
+          : "border-stone-300/95 shadow-lg hover:border-emerald-400 hover:shadow-xl"
       }`}
     >
       {/* Card Title Bar — only the card title sits above the image */}
       <div
-        className="flex items-center justify-between gap-1 rounded-t-[10px] px-1.5 py-1 pr-6 sm:px-2 sm:pr-7"
+        className="flex shrink-0 items-center justify-between gap-1 rounded-t-[10px] px-1.5 py-1 pr-6 sm:px-2 sm:pr-7"
         style={{ backgroundColor: discMeta.bg, borderBottom: `1px solid ${discMeta.border}` }}
       >
         <span className="truncate text-[10px] font-black leading-tight text-slate-900 sm:text-[11px]">
@@ -336,7 +336,7 @@ export const DiscCardFace = memo(function DiscCardFace({
         aria-pressed={selected}
         aria-label={`${card.shortName}, ${discMeta.label}, ${throwMeta.label}. ${card.powerFt} feet power, plus or minus ${card.variabilityFt} feet spread. ${shapeText}. ${card.canPutt ? "Can putt into chains." : ""}`}
         title={`${card.shortName} (${card.name}): ${card.tooltip}`}
-        className="flex flex-1 flex-col justify-between gap-1 rounded-b-[10px] p-1.5 text-left disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-1 focus-visible:outline-none sm:p-2"
+        className="flex min-h-0 flex-1 flex-col justify-between gap-1 rounded-b-[10px] p-1 text-left disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-1 focus-visible:outline-none sm:p-1.5"
       >
         {/* Static characteristic flight path art box directly under the card title */}
         <FlightDiagram
@@ -408,8 +408,8 @@ export type EffectCardFaceProps = {
   handIndex: number;
   shortcutLabel: string;
   selected: boolean;
+  isFront: boolean;
   disabled: boolean;
-  fanAngleDeg: number;
   onSelect: (id: string) => void;
   onShowInfo: (title: string, body: string) => void;
   onCardKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>, handIndex: number) => void;
@@ -421,8 +421,8 @@ export const EffectCardFace = memo(function EffectCardFace({
   handIndex,
   shortcutLabel,
   selected,
+  isFront,
   disabled,
-  fanAngleDeg,
   onSelect,
   onShowInfo,
   onCardKeyDown,
@@ -435,22 +435,22 @@ export const EffectCardFace = memo(function EffectCardFace({
       data-card-kind="effect"
       data-card-id={card.id}
       data-selected={selected ? "true" : "false"}
+      data-front={isFront ? "true" : "false"}
       style={
         {
-          "--fan-angle": `${fanAngleDeg}deg`,
           borderColor: selected ? accent.text : accent.border,
           backgroundColor: selected ? accent.bg : "#fdfcf8",
         } as React.CSSProperties
       }
-      className={`tcg-hand-card group relative flex aspect-[5/7] w-[86px] shrink-0 flex-col rounded-xl border-2 shadow-xl transition-all duration-200 ease-out sm:w-[116px] md:w-[126px] ${
+      className={`tcg-hand-card group relative flex h-[120px] w-[86px] shrink-0 flex-col overflow-hidden rounded-xl border-2 transition-[box-shadow,border-color,filter] duration-150 ease-out active:brightness-[0.98] sm:h-[162px] sm:w-[116px] md:h-[176px] md:w-[126px] ${
         selected
-          ? "z-30 -translate-y-4 scale-[1.06] shadow-[0_16px_30px_rgba(30,27,75,0.45)] ring-2 ring-amber-300"
-          : "z-10 hover:z-30 hover:-translate-y-3 hover:scale-[1.04] focus-within:z-35 focus-within:-translate-y-4 focus-within:scale-[1.06]"
+          ? "shadow-[0_14px_28px_rgba(30,27,75,0.5)] ring-2 ring-amber-300"
+          : "shadow-lg hover:shadow-xl"
       }`}
     >
       {/* Card Title Bar — only the card title sits above the image */}
       <div
-        className="flex items-center justify-between gap-1 rounded-t-[10px] px-1.5 py-1 pr-6 sm:px-2 sm:pr-7"
+        className="flex shrink-0 items-center justify-between gap-1 rounded-t-[10px] px-1.5 py-1 pr-6 sm:px-2 sm:pr-7"
         style={{ backgroundColor: accent.bg, borderBottom: `1px solid ${accent.border}` }}
       >
         <span className="truncate text-[10px] font-black leading-tight text-slate-900 sm:text-[11px]">
@@ -468,11 +468,11 @@ export const EffectCardFace = memo(function EffectCardFace({
         aria-pressed={selected}
         aria-label={`Effect card: ${card.name}, ${card.badge}. ${card.shortTag}. ${card.tooltip}`}
         title={`${card.name}: ${card.tooltip}`}
-        className="flex flex-1 flex-col justify-between gap-1 rounded-b-[10px] p-1.5 text-left disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-1 focus-visible:outline-none sm:p-2"
+        className="flex min-h-0 flex-1 flex-col justify-between gap-1 rounded-b-[10px] p-1 text-left disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-1 focus-visible:outline-none sm:p-1.5"
       >
         {/* TCG Effect Art Box directly under the card title */}
         <div
-          className="flex flex-1 items-center justify-center rounded-lg border"
+          className="flex min-h-0 flex-1 items-center justify-center rounded-lg border"
           style={{ backgroundColor: accent.bg, borderColor: accent.border }}
         >
           <EffectIllustration kind={card.kind} color={accent.text} />

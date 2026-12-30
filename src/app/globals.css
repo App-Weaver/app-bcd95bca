@@ -34,15 +34,14 @@ body {
   animation: notice-in 200ms ease-out;
 }
 
-/* Unified TCG Hand Fan (5 Disc+Throw + up to 3 Effect cards in 5:7 TCG dimensions) */
+/* Unified TCG Hand Row (5 Disc+Throw + up to 3 Effect cards at equal height, tucked behind each other) */
 .tcg-hand-strip {
   justify-content: center;
 }
 
 .tcg-hand-card {
-  margin-left: -18px;
-  transform: rotate(calc(var(--fan-angle, 0deg) * 0.45));
-  transform-origin: bottom center;
+  margin-left: -24px;
+  z-index: 10;
 }
 
 @media (max-width: 960px) {
@@ -56,32 +55,31 @@ body {
 }
 
 .tcg-hand-card:hover {
-  transform: translateY(-14px) scale(1.06) rotate(0deg);
-  z-index: 32;
+  z-index: 25;
 }
 
-.tcg-hand-card[data-selected="true"],
-.tcg-hand-card:focus-within {
-  transform: translateY(-18px) scale(1.08) rotate(0deg);
+.tcg-hand-card[data-selected="true"] {
   z-index: 35;
 }
 
-/* Narrow-screen overlapping TCG fan: fits up to 8 cards cleanly inside 375px+ */
+.tcg-hand-card:focus-within {
+  z-index: 40;
+}
+
+.tcg-hand-card[data-front="true"] {
+  z-index: 45;
+}
+
+/* Narrow-screen overlapping TCG row: fits up to 8 equal-height cards cleanly inside 375px+ */
 @media (max-width: 639px) {
   .tcg-hand-card {
     width: 82px;
+    height: 115px;
     margin-left: -38px;
-    transform: rotate(var(--fan-angle, 0deg));
   }
 
   .tcg-hand-card:first-child {
     margin-left: 0;
-  }
-
-  .tcg-hand-card[data-selected="true"],
-  .tcg-hand-card:focus-within {
-    transform: translateY(-18px) scale(1.16) rotate(0deg);
-    z-index: 40;
   }
 }
 
@@ -89,7 +87,8 @@ body {
 @media (max-height: 520px) {
   .tcg-hand-card {
     width: 84px;
-    margin-left: -16px;
+    height: 118px;
+    margin-left: -20px;
   }
 }
 
@@ -101,14 +100,5 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-
-  .tcg-hand-card {
-    transform: none !important;
-  }
-
-  .tcg-hand-card[data-selected="true"],
-  .tcg-hand-card:focus-within {
-    transform: translateY(-14px) !important;
   }
 }

@@ -26,12 +26,6 @@ type ControlDeckProps = {
   onClearCaddy: () => void;
 };
 
-function computeFanAngle(index: number, total: number): number {
-  if (total <= 1) return 0;
-  const norm = (index / (total - 1)) * 2 - 1; // -1 .. +1
-  return Number((norm * 6.5).toFixed(1));
-}
-
 export function ControlDeck({
   hand,
   effectHand,
@@ -52,6 +46,7 @@ export function ControlDeck({
   onClearCaddy,
 }: ControlDeckProps) {
   const [tooltipItem, setTooltipItem] = useState<{ title: string; body: string } | null>(null);
+  const [frontCardId, setFrontCardId] = useState<string | null>(selectedDiscId);
   const cardButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const handStripRef = useRef<HTMLDivElement | null>(null);
   const selectedDiscIdRef = useRef(selectedDiscId);
@@ -112,10 +107,12 @@ export function ControlDeck({
 
       if (kind === "disc" && id !== selectedDiscIdRef.current) {
         selectedDiscIdRef.current = id;
+        setFrontCardId(id);
         onSelectDisc(id);
         cardEl.querySelector<HTMLButtonElement>("button[aria-pressed]")?.focus({ preventScroll: true });
       } else if (kind === "effect" && id !== selectedEffectIdRef.current) {
         selectedEffectIdRef.current = id;
+        setFrontCardId(id);
         onSelectEffect(id);
         cardEl.querySelector<HTMLButtonElement>("button[aria-pressed]")?.focus({ preventScroll: true });
       }
@@ -197,6 +194,22 @@ export function ControlDeck({
             ? "Rough"
             : "Fairway"
     : "Select card";
+
+  const handleClickDisc = useCallback(
+    (id: string) => {
+      setFrontCardId(id);
+      onSelectDisc(id);
+    },
+    [onSelectDisc],
+  );
+
+  const handleClickEffect = useCallback(
+    (id: string) => {
+      setFrontCardId(id);
+      onSelectEffect(id);
+    },
+    [onSelectEffect],
+  );
 
   const handleShowInfo = useCallback((title: string, body: string) => {
     setTooltipItem({ title, body });
@@ -355,17 +368,17 @@ export function ControlDeck({
         </div>
       </div>
 
-      {/* Unified Permanently Docked TCG Hand (5 Disc+Throw Cards + Effect Cards in one fanned hand) */}
+      {/* Unified Permanently Docked TCG Hand (equal-height cards tucked partially behind each other) */}
       <div
         ref={handStripRef}
         role="group"
-        aria-label="Player card hand: slide across cards or use Left and Right arrow keys to change selection"
+        aria-label="Player card hand: click or slide across cards to bring one to the front, or use Left and Right arrow keys"
         onPointerDown={handleHandPointerDown}
         onPointerMove={handleHandPointerMove}
         onPointerUp={handleHandPointerEnd}
         onPointerCancel={handleHandPointerEnd}
         onClickCapture={handleHandClickCapture}
-        className="tcg-hand-strip pointer-events-auto mx-auto mt-6 flex w-full max-w-5xl cursor-grab touch-none select-none items-end justify-center px-1 pt-2 active:cursor-grabbing"
+        className="tcg-hand-strip pointer-events-auto mx-auto mt-2.5 flex w-full max-w-5xl cursor-grab touch-none select-none items-end justify-center px-1"
       >
         {hand.map((card, idx) => (
           <DiscCardFace
@@ -374,9 +387,9 @@ export function ControlDeck({
             handIndex={idx}
             shortcutLabel={String(idx + 1)}
             selected={selectedDiscId === card.id}
+            isFront={frontCardId === card.id}
             disabled={disabled}
-            fanAngleDeg={computeFanAngle(idx, totalCards)}
-            onSelect={onSelectDisc}
+            onSelect={handleClickDisc}
             onShowInfo={handleShowInfo}
             onCardKeyDown={handleCardKeyDown}
             buttonRef={(el) => {
@@ -394,9 +407,9 @@ export function ControlDeck({
               handIndex={unifiedIdx}
               shortcutLabel={["Q", "W", "E"][fxIdx] ?? "FX"}
               selected={selectedEffectId === fx.id}
+              isFront={frontCardId === fx.id}
               disabled={disabled}
-              fanAngleDeg={computeFanAngle(unifiedIdx, totalCards)}
-              onSelect={onSelectEffect}
+              onSelect={handleClickEffect}
               onShowInfo={handleShowInfo}
               onCardKeyDown={handleCardKeyDown}
               buttonRef={(el) => {
