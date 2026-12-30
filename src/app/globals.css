@@ -34,62 +34,19 @@ body {
   animation: notice-in 200ms ease-out;
 }
 
-/* Unified TCG Hand Row (5 Disc+Throw + up to 3 Effect cards at equal height, tucked behind each other) */
-.tcg-hand-strip {
-  justify-content: center;
-}
-
-.tcg-hand-card {
-  margin-left: -24px;
-  z-index: 10;
-}
-
-@media (max-width: 960px) {
-  .tcg-hand-card {
-    margin-left: -34px;
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
-.tcg-hand-card:first-child {
-  margin-left: 0;
-}
-
-.tcg-hand-card:hover {
-  z-index: 25;
-}
-
-.tcg-hand-card[data-selected="true"] {
-  z-index: 35;
-}
-
-.tcg-hand-card:focus-within {
-  z-index: 40;
-}
-
-.tcg-hand-card[data-front="true"] {
-  z-index: 45;
-}
-
-/* Narrow-screen overlapping TCG row: fits up to 8 equal-height cards cleanly inside 375px+ */
-@media (max-width: 639px) {
-  .tcg-hand-card {
-    width: 82px;
-    height: 115px;
-    margin-left: -38px;
-  }
-
-  .tcg-hand-card:first-child {
-    margin-left: 0;
-  }
-}
-
-/* Compact landscape phone ergonomics so map stays generous and Throw stays pinned */
-@media (max-height: 520px) {
-  .tcg-hand-card {
-    width: 84px;
-    height: 118px;
-    margin-left: -20px;
-  }
+.animate-panel-in {
+  animation: panel-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

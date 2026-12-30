@@ -1,33 +1,66 @@
 "use client";
 
 import { memo } from "react";
-import { Info, Sparkles } from "lucide-react";
+import { Check, Info, Sparkles, X } from "lucide-react";
 import { DISC_LABELS, getEffectAccent, THROW_LABELS } from "@/lib/game/cards";
 import type { DiscThrowCard, DiscType, EffectCard, EffectKind, ThrowType } from "@/lib/game/types";
 
-function DiscShapeBadge({ type, color }: { type: DiscType; color: string }) {
+const DISC_TINY_LABEL: Record<DiscType, string> = {
+  distance_driver: "DRV",
+  fairway_driver: "FWY",
+  mid_range: "MID",
+  putter: "PUT",
+};
+
+const THROW_TINY_LABEL: Record<ThrowType, string> = {
+  hyzer: "Hyz",
+  anhyzer: "Anh",
+  flat: "Flt",
+  roller: "Rol",
+};
+
+export function getPowerMeterPct(card: DiscThrowCard): number {
+  const effectiveReach = card.powerFt + card.rollFt * 0.65;
+  return Math.max(18, Math.min(100, Math.round((effectiveReach / 300) * 100)));
+}
+
+export function getAccuracyMeterPct(card: DiscThrowCard): number {
+  // Lower variabilityFt = higher accuracy (5ft -> ~96%, 42ft -> ~22%)
+  const pct = 106 - card.variabilityFt * 2;
+  return Math.max(18, Math.min(98, Math.round(pct)));
+}
+
+export function DiscShapeBadge({
+  type,
+  color,
+  className = "h-3 w-3 shrink-0",
+}: {
+  type: DiscType;
+  color: string;
+  className?: string;
+}) {
   switch (type) {
     case "distance_driver":
       return (
-        <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
           <polygon points="8,1 15,8 8,15 1,8" fill={color} />
         </svg>
       );
     case "fairway_driver":
       return (
-        <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
           <polygon points="8,1 14,4.5 14,11.5 8,15 2,11.5 2,4.5" fill={color} />
         </svg>
       );
     case "mid_range":
       return (
-        <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
           <rect x="2.5" y="2.5" width="11" height="11" rx="2" fill={color} />
         </svg>
       );
     case "putter":
       return (
-        <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0" aria-hidden="true">
+        <svg viewBox="0 0 16 16" className={className} aria-hidden="true">
           <circle cx="8" cy="8" r="6" fill={color} />
         </svg>
       );
@@ -38,13 +71,14 @@ function DiscShapeBadge({ type, color }: { type: DiscType; color: string }) {
  * Static SVG flight-path illustration derived strictly from the card's own
  * characteristic throw shape, curve, roll, and variability. Never re-renders on aim change.
  */
-const FlightDiagram = memo(function FlightDiagram({
+export const FlightDiagram = memo(function FlightDiagram({
   throwType,
   curveFt,
   rollFt,
   variabilityFt,
   canPutt,
   accentColor,
+  className = "h-28 w-24 shrink-0 rounded-xl border border-emerald-900/20 bg-gradient-to-b from-emerald-900 to-emerald-950",
 }: {
   throwType: ThrowType;
   curveFt: number;
@@ -52,6 +86,7 @@ const FlightDiagram = memo(function FlightDiagram({
   variabilityFt: number;
   canPutt: boolean;
   accentColor: string;
+  className?: string;
 }) {
   const startX = 44;
   const startY = 55;
@@ -68,12 +103,7 @@ const FlightDiagram = memo(function FlightDiagram({
   const spreadRy = Math.max(3.6, Math.min(9, variabilityFt * 0.18));
 
   return (
-    <svg
-      viewBox="0 0 88 64"
-      className="min-h-0 w-full flex-1 rounded-lg border border-emerald-900/20 bg-gradient-to-b from-emerald-900 to-emerald-950"
-      aria-hidden="true"
-    >
-      {/* Fairway corridor & centerline */}
+    <svg viewBox="0 0 88 64" className={className} aria-hidden="true">
       <rect x="25" y="0" width="38" height="64" fill="rgba(74, 222, 128, 0.15)" />
       <line
         x1="44"
@@ -84,8 +114,6 @@ const FlightDiagram = memo(function FlightDiagram({
         strokeWidth="1"
         strokeDasharray="2 3"
       />
-
-      {/* Variability landing ellipse */}
       <ellipse
         cx={finalX}
         cy={finalY}
@@ -96,8 +124,6 @@ const FlightDiagram = memo(function FlightDiagram({
         strokeWidth="1.2"
         strokeDasharray="2 2"
       />
-
-      {/* Characteristic air flight curve */}
       <path
         d={`M ${startX} ${startY} Q ${ctrlX} ${ctrlY} ${airEndX} ${airEndY}`}
         fill="none"
@@ -114,8 +140,6 @@ const FlightDiagram = memo(function FlightDiagram({
         strokeDasharray={throwType === "flat" ? undefined : "3 2"}
         opacity="0.92"
       />
-
-      {/* Ground roll extension for Roller cards */}
       {rollFt > 20 && (
         <>
           <line
@@ -131,25 +155,25 @@ const FlightDiagram = memo(function FlightDiagram({
           <circle cx={airEndX} cy={airEndY} r="2.4" fill="#fdba74" />
         </>
       )}
-
-      {/* Launch tee dot & landing point */}
       <circle cx={startX} cy={startY} r="3" fill="#f97316" stroke="#ffffff" strokeWidth="1.1" />
       <circle cx={finalX} cy={finalY} r="2.6" fill={canPutt ? "#facc15" : "#ffffff"} />
     </svg>
   );
 });
 
-const EffectIllustration = memo(function EffectIllustration({
+export const EffectIllustration = memo(function EffectIllustration({
   kind,
   color,
+  className = "h-6 w-6 shrink-0",
 }: {
   kind: EffectKind;
   color: string;
+  className?: string;
 }) {
   switch (kind) {
     case "long_run_up":
       return (
-        <svg viewBox="0 0 36 36" className="h-9 w-9 sm:h-11 sm:w-11" aria-hidden="true">
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
           <path d="M6 25L15 16L11 12L29 7L24 25L20 21L11 30Z" fill={color} opacity="0.22" />
           <path
             d="M8 27L18 17M14 13L27 9L23 22"
@@ -163,7 +187,7 @@ const EffectIllustration = memo(function EffectIllustration({
       );
     case "tailwind_surge":
       return (
-        <svg viewBox="0 0 36 36" className="h-9 w-9 sm:h-11 sm:w-11" aria-hidden="true">
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
           <path
             d="M5 14H23C25.8 14 27.5 12.2 27.5 10C27.5 7.8 25.8 6.2 23.5 6.2"
             stroke={color}
@@ -184,7 +208,7 @@ const EffectIllustration = memo(function EffectIllustration({
       );
     case "calm_breeze":
       return (
-        <svg viewBox="0 0 36 36" className="h-9 w-9 sm:h-11 sm:w-11" aria-hidden="true">
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
           <path
             d="M6 15C10 11.5 14 11.5 18 15C22 18.5 26 18.5 30 15"
             stroke={color}
@@ -204,7 +228,7 @@ const EffectIllustration = memo(function EffectIllustration({
       );
     case "crosswind_twist":
       return (
-        <svg viewBox="0 0 36 36" className="h-9 w-9 sm:h-11 sm:w-11" aria-hidden="true">
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
           <path
             d="M18 6A12 12 0 1 1 8.5 24.5"
             stroke={color}
@@ -224,7 +248,7 @@ const EffectIllustration = memo(function EffectIllustration({
       );
     case "ground_roller":
       return (
-        <svg viewBox="0 0 36 36" className="h-9 w-9 sm:h-11 sm:w-11" aria-hidden="true">
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
           <circle cx="18" cy="17" r="9" fill={color} opacity="0.18" stroke={color} strokeWidth="2.5" />
           <circle cx="18" cy="17" r="3" fill={color} />
           <path d="M6 29H30" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeDasharray="3.5 3" />
@@ -232,7 +256,7 @@ const EffectIllustration = memo(function EffectIllustration({
       );
     case "laser_focus":
       return (
-        <svg viewBox="0 0 36 36" className="h-9 w-9 sm:h-11 sm:w-11" aria-hidden="true">
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
           <circle cx="18" cy="18" r="10" stroke={color} strokeWidth="2.2" fill="none" />
           <circle cx="18" cy="18" r="4" fill={color} />
           <path
@@ -245,7 +269,7 @@ const EffectIllustration = memo(function EffectIllustration({
       );
     case "tree_shield":
       return (
-        <svg viewBox="0 0 36 36" className="h-9 w-9 sm:h-11 sm:w-11" aria-hidden="true">
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
           <path
             d="M18 5L28 9.5V18C28 24.8 23.8 29.4 18 31.5C12.2 29.4 8 24.8 8 18V9.5L18 5Z"
             fill={color}
@@ -259,10 +283,17 @@ const EffectIllustration = memo(function EffectIllustration({
       );
     case "chain_magnet":
       return (
-        <svg viewBox="0 0 36 36" className="h-9 w-9 sm:h-11 sm:w-11" aria-hidden="true">
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
           <rect x="9" y="6" width="18" height="3.8" rx="1.8" fill={color} />
           <path d="M13 10V20M18 10V21.5M23 10V20" stroke={color} strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M10 20H26L23.5 27H12.5L10 20Z" fill={color} opacity="0.24" stroke={color} strokeWidth="2.2" strokeLinejoin="round" />
+          <path
+            d="M10 20H26L23.5 27H12.5L10 20Z"
+            fill={color}
+            opacity="0.24"
+            stroke={color}
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
           <path d="M18 27V32" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
         </svg>
       );
@@ -275,12 +306,11 @@ function getShortShapeText(card: DiscThrowCard): string {
   return THROW_LABELS[card.throwType].hint;
 }
 
-export type DiscCardFaceProps = {
+export type DiscCardTabProps = {
   card: DiscThrowCard;
   handIndex: number;
   shortcutLabel: string;
   selected: boolean;
-  isFront: boolean;
   disabled: boolean;
   onSelect: (id: string) => void;
   onShowInfo: (title: string, body: string) => void;
@@ -288,45 +318,29 @@ export type DiscCardFaceProps = {
   buttonRef?: (el: HTMLButtonElement | null) => void;
 };
 
-export const DiscCardFace = memo(function DiscCardFace({
+/**
+ * Compact resting card tab for the 5-slot docked hand strip.
+ * Fits 5 equally sized tabs with zero horizontal scrolling on every viewport width.
+ */
+export const DiscCardTab = memo(function DiscCardTab({
   card,
   handIndex,
   shortcutLabel,
   selected,
-  isFront,
   disabled,
   onSelect,
   onShowInfo,
   onCardKeyDown,
   buttonRef,
-}: DiscCardFaceProps) {
+}: DiscCardTabProps) {
   const discMeta = DISC_LABELS[card.discType];
   const throwMeta = THROW_LABELS[card.throwType];
   const shapeText = getShortShapeText(card);
+  const powerPct = getPowerMeterPct(card);
+  const accPct = getAccuracyMeterPct(card);
 
   return (
-    <div
-      data-card-kind="disc"
-      data-card-id={card.id}
-      data-selected={selected ? "true" : "false"}
-      data-front={isFront ? "true" : "false"}
-      className={`tcg-hand-card group relative flex h-[120px] w-[86px] shrink-0 flex-col overflow-hidden rounded-xl border-2 bg-[#fdfcf8] transition-[box-shadow,border-color,filter] duration-150 ease-out active:brightness-[0.98] sm:h-[162px] sm:w-[116px] md:h-[176px] md:w-[126px] ${
-        selected
-          ? "border-emerald-500 shadow-[0_14px_28px_rgba(6,78,59,0.55)] ring-2 ring-amber-300"
-          : "border-stone-300/95 shadow-lg hover:border-emerald-400 hover:shadow-xl"
-      }`}
-    >
-      {/* Card Title Bar — only the card title sits above the image */}
-      <div
-        className="flex shrink-0 items-center justify-between gap-1 rounded-t-[10px] px-1.5 py-1 pr-6 sm:px-2 sm:pr-7"
-        style={{ backgroundColor: discMeta.bg, borderBottom: `1px solid ${discMeta.border}` }}
-      >
-        <span className="truncate text-[10px] font-black leading-tight text-slate-900 sm:text-[11px]">
-          {card.shortName}
-        </span>
-      </div>
-
-      {/* Selectable TCG Card Body: Image directly under title, all other text below image */}
+    <div className="relative min-w-0">
       <button
         ref={buttonRef}
         type="button"
@@ -334,68 +348,101 @@ export const DiscCardFace = memo(function DiscCardFace({
         onKeyDown={(e) => onCardKeyDown(e, handIndex)}
         disabled={disabled}
         aria-pressed={selected}
-        aria-label={`${card.shortName}, ${discMeta.label}, ${throwMeta.label}. ${card.powerFt} feet power, plus or minus ${card.variabilityFt} feet spread. ${shapeText}. ${card.canPutt ? "Can putt into chains." : ""}`}
+        aria-label={`Card ${shortcutLabel}: ${card.shortName}, ${discMeta.label}, ${throwMeta.label}. Power ${card.powerFt} feet, spread plus or minus ${card.variabilityFt} feet. ${shapeText}. ${card.canPutt ? "Can putt into chains." : ""}`}
         title={`${card.shortName} (${card.name}): ${card.tooltip}`}
-        className="flex min-h-0 flex-1 flex-col justify-between gap-1 rounded-b-[10px] p-1 text-left disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-1 focus-visible:outline-none sm:p-1.5"
+        className={`group flex min-h-[62px] w-full flex-col justify-between gap-1 rounded-xl border-2 px-1.5 py-1.5 text-left transition duration-150 ease-out active:scale-[0.97] disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 focus-visible:outline-none sm:min-h-[68px] sm:px-2 ${
+          selected
+            ? "border-emerald-400 bg-[#fdfcf8] shadow-[0_0_0_2px_rgba(252,211,77,0.9),0_8px_18px_rgba(6,78,59,0.55)]"
+            : "border-white/20 bg-slate-900/90 text-slate-100 hover:border-emerald-300/70 hover:bg-slate-800/95"
+        }`}
       >
-        {/* Static characteristic flight path art box directly under the card title */}
-        <FlightDiagram
-          throwType={card.throwType}
-          curveFt={card.curveFt}
-          rollFt={card.rollFt}
-          variabilityFt={card.variabilityFt}
-          canPutt={card.canPutt}
-          accentColor={discMeta.color}
-        />
+        {/* Disc-type glyph + Throw-type glyph row */}
+        <div className="flex items-center justify-between gap-0.5 pr-4">
+          <span
+            className="flex min-w-0 items-center gap-0.5 text-[9px] font-black uppercase tracking-tight sm:text-[10px]"
+            style={{ color: selected ? discMeta.color : "#f8fafc" }}
+          >
+            <DiscShapeBadge type={card.discType} color={discMeta.color} className="h-3 w-3 shrink-0" />
+            <span className="truncate">{DISC_TINY_LABEL[card.discType]}</span>
+          </span>
+        </div>
 
-        {/* All other card text below the image */}
-        <div className="flex flex-col gap-0.5 rounded-md bg-stone-100/90 px-1.5 py-1">
-          <div className="flex items-center justify-between gap-0.5">
+        <div
+          className={`flex items-center justify-between gap-0.5 text-[9px] font-extrabold leading-none sm:text-[10px] ${
+            selected ? "text-slate-800" : "text-emerald-200"
+          }`}
+        >
+          <span className="truncate">
+            <span aria-hidden="true">{throwMeta.glyph}</span> {THROW_TINY_LABEL[card.throwType]}
+          </span>
+          {card.canPutt && (
             <span
-              className="flex min-w-0 items-center gap-0.5 text-[8px] font-black uppercase tracking-tight sm:text-[9px]"
-              style={{ color: discMeta.color }}
+              className={`shrink-0 rounded px-0.5 text-[7px] font-black uppercase ${
+                selected ? "bg-amber-100 text-amber-800" : "bg-amber-400/20 text-amber-200"
+              }`}
             >
-              <DiscShapeBadge type={card.discType} color={discMeta.color} />
-              <span className="truncate">{discMeta.short}</span>
+              P
             </span>
-            <span className="shrink-0 rounded bg-white/90 px-1 text-[7px] font-mono font-bold text-slate-500 sm:text-[8px]">
-              {shortcutLabel}
+          )}
+        </div>
+
+        {/* Compact Power & Accuracy meters */}
+        <div className="flex flex-col gap-0.5">
+          <div className="flex items-center gap-1" aria-hidden="true">
+            <span
+              className={`w-3 shrink-0 text-[7px] font-black ${
+                selected ? "text-slate-500" : "text-slate-400"
+              }`}
+            >
+              P
             </span>
+            <div
+              className={`h-1.5 flex-1 overflow-hidden rounded-full ${
+                selected ? "bg-stone-200" : "bg-white/15"
+              }`}
+            >
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${powerPct}%`, backgroundColor: discMeta.color }}
+              />
+            </div>
           </div>
-
-          <div className="flex items-center justify-between gap-0.5 text-[8px] font-bold text-slate-700 sm:text-[9px]">
-            <span className="truncate">
-              <span aria-hidden="true">{throwMeta.glyph} </span>
-              {throwMeta.label}
+          <div className="flex items-center gap-1" aria-hidden="true">
+            <span
+              className={`w-3 shrink-0 text-[7px] font-black ${
+                selected ? "text-slate-500" : "text-slate-400"
+              }`}
+            >
+              A
             </span>
-            {card.canPutt && (
-              <span className="shrink-0 rounded bg-amber-100 px-1 py-px text-[7px] font-black uppercase text-amber-800 sm:text-[8px]">
-                Putt
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between text-[9px] font-extrabold text-slate-900 sm:text-[10px]">
-            <span>{card.powerFt} ft</span>
-            <span className="text-slate-500">±{card.variabilityFt}</span>
-          </div>
-
-          <div className="truncate text-[8px] font-semibold text-emerald-800 sm:text-[9px]">
-            {shapeText}
+            <div
+              className={`h-1.5 flex-1 overflow-hidden rounded-full ${
+                selected ? "bg-stone-200" : "bg-white/15"
+              }`}
+            >
+              <div
+                className="h-full rounded-full bg-emerald-400"
+                style={{ width: `${accPct}%` }}
+              />
+            </div>
           </div>
         </div>
       </button>
 
-      {/* Card tooltip info button */}
+      {/* Info tooltip button reachable even on unselected tabs */}
       <button
         type="button"
-        data-card-info="true"
         onClick={(e) => {
           e.stopPropagation();
           onShowInfo(`${card.shortName} (${card.name})`, card.tooltip);
         }}
-        aria-label={`Read full rules for ${card.shortName}`}
-        className="absolute top-0.5 right-1 flex h-5 w-5 items-center justify-center rounded-full text-slate-500 transition hover:bg-black/5 hover:text-slate-800 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
+        aria-label={`Read rules for ${card.shortName}`}
+        title={`Rules: ${card.shortName}`}
+        className={`absolute top-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full transition focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
+          selected
+            ? "text-slate-500 hover:bg-black/5 hover:text-slate-900"
+            : "text-slate-300/80 hover:bg-white/10 hover:text-white"
+        }`}
       >
         <Info className="h-3 w-3" />
       </button>
@@ -403,118 +450,218 @@ export const DiscCardFace = memo(function DiscCardFace({
   );
 });
 
-export type EffectCardFaceProps = {
-  card: EffectCard;
-  handIndex: number;
-  shortcutLabel: string;
-  selected: boolean;
-  isFront: boolean;
-  disabled: boolean;
-  onSelect: (id: string) => void;
-  onShowInfo: (title: string, body: string) => void;
-  onCardKeyDown: (e: React.KeyboardEvent<HTMLButtonElement>, handIndex: number) => void;
-  buttonRef?: (el: HTMLButtonElement | null) => void;
+export type ExpandedDiscCardPanelProps = {
+  card: DiscThrowCard;
+  attachedEffect: EffectCard | null;
+  onCollapse: () => void;
+  onDetachEffect: () => void;
 };
 
-export const EffectCardFace = memo(function EffectCardFace({
+/**
+ * Single expanded, fully readable card panel anchored above the docked controls & strip.
+ * Scrolls internally on short/landscape screens and respects safe-area insets.
+ */
+export const ExpandedDiscCardPanel = memo(function ExpandedDiscCardPanel({
   card,
-  handIndex,
-  shortcutLabel,
-  selected,
-  isFront,
-  disabled,
-  onSelect,
-  onShowInfo,
-  onCardKeyDown,
-  buttonRef,
-}: EffectCardFaceProps) {
-  const accent = getEffectAccent(card.kind);
+  attachedEffect,
+  onCollapse,
+  onDetachEffect,
+}: ExpandedDiscCardPanelProps) {
+  const discMeta = DISC_LABELS[card.discType];
+  const throwMeta = THROW_LABELS[card.throwType];
+  const shapeText = getShortShapeText(card);
+  const powerPct = getPowerMeterPct(card);
+  const accPct = getAccuracyMeterPct(card);
+  const fxAccent = attachedEffect ? getEffectAccent(attachedEffect.kind) : null;
 
   return (
     <div
-      data-card-kind="effect"
-      data-card-id={card.id}
-      data-selected={selected ? "true" : "false"}
-      data-front={isFront ? "true" : "false"}
-      style={
-        {
-          borderColor: selected ? accent.text : accent.border,
-          backgroundColor: selected ? accent.bg : "#fdfcf8",
-        } as React.CSSProperties
-      }
-      className={`tcg-hand-card group relative flex h-[120px] w-[86px] shrink-0 flex-col overflow-hidden rounded-xl border-2 transition-[box-shadow,border-color,filter] duration-150 ease-out active:brightness-[0.98] sm:h-[162px] sm:w-[116px] md:h-[176px] md:w-[126px] ${
-        selected
-          ? "shadow-[0_14px_28px_rgba(30,27,75,0.5)] ring-2 ring-amber-300"
-          : "shadow-lg hover:shadow-xl"
-      }`}
+      role="region"
+      aria-label={`Expanded card details for ${card.shortName}`}
+      className="animate-panel-in pointer-events-auto mx-auto mb-2 w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border-2 border-emerald-400/90 bg-[#fdfcf8]/98 text-slate-900 shadow-[0_18px_42px_rgba(2,6,23,0.62)] backdrop-blur-md"
+      style={{ maxHeight: "min(46dvh, 320px)" }}
     >
-      {/* Card Title Bar — only the card title sits above the image */}
+      {/* Header ribbon */}
       <div
-        className="flex shrink-0 items-center justify-between gap-1 rounded-t-[10px] px-1.5 py-1 pr-6 sm:px-2 sm:pr-7"
-        style={{ backgroundColor: accent.bg, borderBottom: `1px solid ${accent.border}` }}
+        className="flex items-center justify-between gap-2 px-3 py-2"
+        style={{ backgroundColor: discMeta.bg, borderBottom: `1px solid ${discMeta.border}` }}
       >
-        <span className="truncate text-[10px] font-black leading-tight text-slate-900 sm:text-[11px]">
-          {card.name}
-        </span>
-      </div>
-
-      {/* Selectable Effect TCG Body: Image directly under title, all other text below image */}
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={() => onSelect(card.id)}
-        onKeyDown={(e) => onCardKeyDown(e, handIndex)}
-        disabled={disabled}
-        aria-pressed={selected}
-        aria-label={`Effect card: ${card.name}, ${card.badge}. ${card.shortTag}. ${card.tooltip}`}
-        title={`${card.name}: ${card.tooltip}`}
-        className="flex min-h-0 flex-1 flex-col justify-between gap-1 rounded-b-[10px] p-1 text-left disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-1 focus-visible:outline-none sm:p-1.5"
-      >
-        {/* TCG Effect Art Box directly under the card title */}
-        <div
-          className="flex min-h-0 flex-1 items-center justify-center rounded-lg border"
-          style={{ backgroundColor: accent.bg, borderColor: accent.border }}
-        >
-          <EffectIllustration kind={card.kind} color={accent.text} />
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <DiscShapeBadge type={card.discType} color={discMeta.color} className="h-3.5 w-3.5 shrink-0" />
+            <h2 className="truncate text-sm font-black text-slate-900 sm:text-base">
+              {card.shortName}
+            </h2>
+            {card.canPutt && (
+              <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black uppercase text-amber-800">
+                Can Putt
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] font-bold text-slate-600">
+            {discMeta.label} ·{" "}
+            <span aria-hidden="true">{throwMeta.glyph} </span>
+            {throwMeta.label} ({shapeText})
+          </p>
         </div>
 
-        {/* All other effect card text below the image */}
-        <div className="flex flex-col gap-0.5 rounded-md bg-white/85 px-1.5 py-1">
-          <div className="flex items-center justify-between gap-0.5">
+        <button
+          type="button"
+          onClick={onCollapse}
+          aria-label="Collapse card panel"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-300/80 bg-white/85 text-slate-700 transition hover:bg-white hover:text-slate-950 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Body: flight diagram + full stats & rules */}
+      <div className="flex items-stretch gap-3 p-3">
+        <FlightDiagram
+          throwType={card.throwType}
+          curveFt={card.curveFt}
+          rollFt={card.rollFt}
+          variabilityFt={card.variabilityFt}
+          canPutt={card.canPutt}
+          accentColor={discMeta.color}
+          className="h-28 w-24 shrink-0 rounded-xl border border-emerald-900/20 bg-gradient-to-b from-emerald-900 to-emerald-950 sm:h-32 sm:w-28"
+        />
+
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-lg bg-stone-100 px-2 py-1.5">
+              <div className="flex items-baseline justify-between gap-1 text-[10px] font-bold uppercase text-slate-500">
+                <span>Power</span>
+                <span className="text-xs font-black text-slate-900">{card.powerFt} ft</span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${powerPct}%`, backgroundColor: discMeta.color }}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-stone-100 px-2 py-1.5">
+              <div className="flex items-baseline justify-between gap-1 text-[10px] font-bold uppercase text-slate-500">
+                <span>Accuracy</span>
+                <span className="text-xs font-black text-slate-900">±{card.variabilityFt} ft</span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
+                <div className="h-full rounded-full bg-emerald-500" style={{ width: `${accPct}%` }} />
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs leading-snug font-medium text-slate-700">{card.tooltip}</p>
+        </div>
+      </div>
+
+      {/* Attached Effect summary row */}
+      {attachedEffect && fxAccent && (
+        <div
+          className="mx-3 mb-3 flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2"
+          style={{ backgroundColor: fxAccent.bg, borderColor: fxAccent.border }}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <EffectIllustration kind={attachedEffect.kind} color={fxAccent.text} className="h-6 w-6 shrink-0" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-black" style={{ color: fxAccent.text }}>
+                <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">Attached: {attachedEffect.name}</span>
+                <span className="rounded bg-white/80 px-1.5 py-px text-[10px] font-extrabold">
+                  {attachedEffect.shortTag}
+                </span>
+              </div>
+              <p className="truncate text-[11px] font-medium text-slate-700">{attachedEffect.tooltip}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onDetachEffect}
+            aria-label={`Remove attached effect ${attachedEffect.name}`}
+            className="flex h-7 shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-extrabold text-slate-700 transition hover:bg-slate-50 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
+          >
+            <X className="h-3 w-3" />
+            Remove
+          </button>
+        </div>
+      )}
+    </div>
+  );
+});
+
+export type EffectDrawerCardProps = {
+  card: EffectCard;
+  shortcutLabel: string;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: (id: string) => void;
+};
+
+/**
+ * Compact effect card rendered inside the collapsible Effect drawer.
+ */
+export const EffectDrawerCard = memo(function EffectDrawerCard({
+  card,
+  shortcutLabel,
+  selected,
+  disabled,
+  onSelect,
+}: EffectDrawerCardProps) {
+  const accent = getEffectAccent(card.kind);
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(card.id)}
+      disabled={disabled}
+      aria-pressed={selected}
+      aria-label={`Effect ${card.name} (${card.badge}): ${card.shortTag}. ${card.tooltip}${selected ? " Currently attached." : ""}`}
+      style={{
+        borderColor: selected ? accent.text : accent.border,
+        backgroundColor: selected ? accent.bg : "#fdfcf8",
+      }}
+      className={`flex min-h-[56px] w-full items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left transition duration-150 ease-out active:scale-[0.98] disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none ${
+        selected ? "shadow-md ring-2 ring-amber-300" : "hover:shadow-sm"
+      }`}
+    >
+      <div
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border"
+        style={{ backgroundColor: accent.bg, borderColor: accent.border }}
+      >
+        <EffectIllustration kind={card.kind} color={accent.text} className="h-6 w-6" />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-1">
+          <span className="truncate text-xs font-black text-slate-900">{card.name}</span>
+          <div className="flex shrink-0 items-center gap-1">
             <span
-              className="flex min-w-0 items-center gap-0.5 text-[8px] font-black uppercase tracking-tight sm:text-[9px]"
-              style={{ color: accent.text }}
+              className="rounded px-1.5 py-0.5 text-[10px] font-black"
+              style={{ backgroundColor: accent.bg, color: accent.text }}
             >
-              <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{card.badge}</span>
+              {card.shortTag}
             </span>
-            <span className="shrink-0 rounded bg-slate-100 px-1 text-[7px] font-mono font-bold text-slate-500 sm:text-[8px]">
+            <span className="rounded bg-slate-200/80 px-1 py-0.5 font-mono text-[9px] font-bold text-slate-600">
               {shortcutLabel}
             </span>
           </div>
-          <div className="truncate text-[9px] font-black sm:text-[10px]" style={{ color: accent.text }}>
-            {card.shortTag}
-          </div>
-          <div className="truncate text-[8px] font-semibold text-slate-500 sm:text-[9px]">
-            Effect · Pair w/ disc
-          </div>
         </div>
-      </button>
+        <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug font-medium text-slate-600">
+          {card.tooltip}
+        </p>
+      </div>
 
-      {/* Info tooltip button */}
-      <button
-        type="button"
-        data-card-info="true"
-        onClick={(e) => {
-          e.stopPropagation();
-          onShowInfo(`${card.name} (${card.badge} Effect)`, card.tooltip);
-        }}
-        aria-label={`Read full rules for ${card.name}`}
-        style={{ color: accent.text }}
-        className="absolute top-0.5 right-1 flex h-5 w-5 items-center justify-center rounded-full transition hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
-      >
-        <Info className="h-3 w-3" />
-      </button>
-    </div>
+      {selected && (
+        <span
+          className="flex shrink-0 items-center gap-0.5 rounded-lg px-1.5 py-1 text-[10px] font-black text-white"
+          style={{ backgroundColor: accent.text }}
+        >
+          <Check className="h-3 w-3" aria-hidden="true" />
+          On
+        </span>
+      )}
+    </button>
   );
 });

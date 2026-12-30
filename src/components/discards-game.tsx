@@ -109,7 +109,7 @@ export function DiscardsGame() {
   // AI Caddy state
   const [caddyLoading, setCaddyLoading] = useState(false);
   const [caddyMessage, setCaddyMessage] = useState<string | null>(null);
-  const [dockHeight, setDockHeight] = useState(250);
+  const [dockHeight, setDockHeight] = useState(184);
   const dockRef = useRef<HTMLDivElement | null>(null);
 
   const hubBridgeRef = useRef<ReturnType<typeof createHubBridge> | null>(null);
@@ -426,7 +426,7 @@ export function DiscardsGame() {
         deck: drawn.deck,
         discard: drawn.discard,
         effectHand: nextEffects,
-        selectedDiscId: drawn.hand[0]?.id ?? null,
+        selectedDiscId: null,
         selectedEffectId: null,
         holeScores: nextHoleScores,
         shotHistory: nextShotHistory,
@@ -668,7 +668,7 @@ export function DiscardsGame() {
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const h = Math.round(entry.contentRect.height);
-        if (h > 60) setDockHeight(h);
+        if (h > 60) setDockHeight(Math.min(196, h));
       }
     });
     ro.observe(el);

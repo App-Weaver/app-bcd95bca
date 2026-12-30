@@ -1,8 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Layers, Sparkles, Target, X } from "lucide-react";
-import { DiscCardFace, EffectCardFace } from "@/components/card-faces";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Layers,
+  Sparkles,
+  Target,
+  X,
+} from "lucide-react";
+import {
+  DiscCardTab,
+  EffectDrawerCard,
+  EffectIllustration,
+  ExpandedDiscCardPanel,
+} from "@/components/card-faces";
+import { getEffectAccent } from "@/lib/game/cards";
 import { radToCompassDeg } from "@/lib/game/physics";
 import type { DiscThrowCard, EffectCard, ShotPreview } from "@/lib/game/types";
 
@@ -46,142 +61,13 @@ export function ControlDeck({
   onClearCaddy,
 }: ControlDeckProps) {
   const [tooltipItem, setTooltipItem] = useState<{ title: string; body: string } | null>(null);
-  const [frontCardId, setFrontCardId] = useState<string | null>(selectedDiscId);
-  const cardButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const handStripRef = useRef<HTMLDivElement | null>(null);
-  const selectedDiscIdRef = useRef(selectedDiscId);
-  const selectedEffectIdRef = useRef(selectedEffectId);
-  const suppressClickRef = useRef(false);
-  const slideStateRef = useRef<{
-    pointerId: number;
-    startX: number;
-    startY: number;
-    isSliding: boolean;
-  } | null>(null);
+  const [effectDrawerOpen, setEffectDrawerOpen] = useState(false);
+  const tabButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  useEffect(() => {
-    selectedDiscIdRef.current = selectedDiscId;
-  }, [selectedDiscId]);
-
-  useEffect(() => {
-    selectedEffectIdRef.current = selectedEffectId;
-  }, [selectedEffectId]);
-
-  const totalCards = hand.length + effectHand.length;
+  const selectedDisc = hand.find((c) => c.id === selectedDiscId) ?? null;
+  const selectedEffect = effectHand.find((fx) => fx.id === selectedEffectId) ?? null;
+  const selectedEffectAccent = selectedEffect ? getEffectAccent(selectedEffect.kind) : null;
   const compassDeg = radToCompassDeg(aimAngleRad);
-
-  const selectCardAtPoint = useCallback(
-    (clientX: number, clientY: number) => {
-      const strip = handStripRef.current;
-      if (!strip) return;
-
-      let cardEl: HTMLElement | null = null;
-      const directEl = document.elementFromPoint(clientX, clientY);
-      if (directEl) {
-        const candidate = directEl.closest<HTMLElement>("[data-card-id]");
-        if (candidate && strip.contains(candidate)) {
-          cardEl = candidate;
-        }
-      }
-
-      if (!cardEl) {
-        const stripRect = strip.getBoundingClientRect();
-        if (clientX < stripRect.left - 24 || clientX > stripRect.right + 24) return;
-        const cards = strip.querySelectorAll<HTMLElement>("[data-card-id]");
-        let bestDist = Infinity;
-        for (const el of cards) {
-          const rect = el.getBoundingClientRect();
-          const centerX = rect.left + rect.width / 2;
-          const dist = Math.abs(clientX - centerX);
-          if (dist < bestDist) {
-            bestDist = dist;
-            cardEl = el;
-          }
-        }
-      }
-
-      if (!cardEl) return;
-      const kind = cardEl.dataset.cardKind;
-      const id = cardEl.dataset.cardId;
-      if (!id) return;
-
-      if (kind === "disc" && id !== selectedDiscIdRef.current) {
-        selectedDiscIdRef.current = id;
-        setFrontCardId(id);
-        onSelectDisc(id);
-        cardEl.querySelector<HTMLButtonElement>("button[aria-pressed]")?.focus({ preventScroll: true });
-      } else if (kind === "effect" && id !== selectedEffectIdRef.current) {
-        selectedEffectIdRef.current = id;
-        setFrontCardId(id);
-        onSelectEffect(id);
-        cardEl.querySelector<HTMLButtonElement>("button[aria-pressed]")?.focus({ preventScroll: true });
-      }
-    },
-    [onSelectDisc, onSelectEffect],
-  );
-
-  const handleHandPointerDown = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      if (disabled) return;
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      if ((e.target as HTMLElement | null)?.closest("[data-card-info='true']")) return;
-
-      slideStateRef.current = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        isSliding: false,
-      };
-    },
-    [disabled],
-  );
-
-  const handleHandPointerMove = useCallback(
-    (e: React.PointerEvent<HTMLDivElement>) => {
-      const state = slideStateRef.current;
-      if (!state || state.pointerId !== e.pointerId) return;
-
-      const dx = Math.abs(e.clientX - state.startX);
-      const dy = Math.abs(e.clientY - state.startY);
-      if (!state.isSliding && (dx >= 6 || dy >= 6)) {
-        state.isSliding = true;
-        suppressClickRef.current = true;
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-          // Ignore if capture is unsupported
-        }
-      }
-
-      if (state.isSliding) {
-        selectCardAtPoint(e.clientX, e.clientY);
-      }
-    },
-    [selectCardAtPoint],
-  );
-
-  const handleHandPointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    const state = slideStateRef.current;
-    if (!state || state.pointerId !== e.pointerId) return;
-
-    if (state.isSliding) {
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      }
-      window.setTimeout(() => {
-        suppressClickRef.current = false;
-      }, 80);
-    }
-    slideStateRef.current = null;
-  }, []);
-
-  const handleHandClickCapture = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
-    if (suppressClickRef.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      suppressClickRef.current = false;
-    }
-  }, []);
 
   const expectedLabel = preview
     ? preview.isPuttLine
@@ -193,58 +79,89 @@ export function ControlDeck({
           : preview.expectedSurface === "rough"
             ? "Rough"
             : "Fairway"
-    : "Select card";
-
-  const handleClickDisc = useCallback(
-    (id: string) => {
-      setFrontCardId(id);
-      onSelectDisc(id);
-    },
-    [onSelectDisc],
-  );
-
-  const handleClickEffect = useCallback(
-    (id: string) => {
-      setFrontCardId(id);
-      onSelectEffect(id);
-    },
-    [onSelectEffect],
-  );
+    : "No card";
 
   const handleShowInfo = useCallback((title: string, body: string) => {
     setTooltipItem({ title, body });
   }, []);
 
-  // Arrow-key navigation across all disc + effect cards in the unified TCG hand
-  const handleCardKeyDown = useCallback(
+  const handleTabSelect = useCallback(
+    (id: string) => {
+      setEffectDrawerOpen(false);
+      onSelectDisc(id);
+    },
+    [onSelectDisc],
+  );
+
+  const handleEffectPick = useCallback(
+    (id: string) => {
+      onSelectEffect(id);
+      setEffectDrawerOpen(false);
+    },
+    [onSelectEffect],
+  );
+
+  const handleCollapseCard = useCallback(() => {
+    if (selectedDiscId) {
+      onSelectDisc(selectedDiscId);
+    }
+  }, [selectedDiscId, onSelectDisc]);
+
+  const handleDetachEffect = useCallback(() => {
+    if (selectedEffectId) {
+      onSelectEffect(selectedEffectId);
+    }
+  }, [selectedEffectId, onSelectEffect]);
+
+  // Escape collapses the expanded card panel, closes the effect drawer, and dismisses tooltips
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (effectDrawerOpen) {
+        e.preventDefault();
+        setEffectDrawerOpen(false);
+      } else if (tooltipItem) {
+        e.preventDefault();
+        setTooltipItem(null);
+      } else if (selectedDiscId) {
+        e.preventDefault();
+        onSelectDisc(selectedDiscId);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [effectDrawerOpen, tooltipItem, selectedDiscId, onSelectDisc]);
+
+  // Arrow-key navigation between the 5 card tabs
+  const handleTabKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
-      if (totalCards <= 1) return;
+      if (hand.length <= 1) return;
       if (e.key === "ArrowRight") {
         e.preventDefault();
         e.stopPropagation();
-        const nextIdx = (index + 1) % totalCards;
-        cardButtonRefs.current[nextIdx]?.focus();
+        const nextIdx = (index + 1) % hand.length;
+        tabButtonRefs.current[nextIdx]?.focus();
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         e.stopPropagation();
-        const prevIdx = (index - 1 + totalCards) % totalCards;
-        cardButtonRefs.current[prevIdx]?.focus();
+        const prevIdx = (index - 1 + hand.length) % hand.length;
+        tabButtonRefs.current[prevIdx]?.focus();
       }
     },
-    [totalCards],
+    [hand.length],
   );
 
   return (
     <section
-      aria-label="Floating shot controls and docked TCG card hand"
-      className="pointer-events-none relative flex w-full flex-col justify-end bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent px-2 pt-5 pb-[max(0.45rem,env(safe-area-inset-bottom))] sm:px-3"
+      aria-label="Shot controls, effects drawer, and card hand"
+      className="pointer-events-none relative flex w-full flex-col justify-end bg-gradient-to-t from-slate-950/92 via-slate-950/55 to-transparent px-2 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-3"
     >
-      {/* Inline card tooltip or AI Caddy tip banner */}
+      {/* Inline card tooltip (reachable even from unselected tabs) or AI Caddy tip */}
       {(tooltipItem || caddyMessage) && (
-        <div className="pointer-events-auto mx-auto mb-2 w-full max-w-xl">
+        <div className="pointer-events-auto mx-auto mb-2 w-full max-w-lg">
           <div
             role="status"
-            className="flex items-start justify-between gap-2 rounded-xl border border-emerald-300/60 bg-slate-950/90 px-3 py-2 text-xs text-emerald-50 shadow-xl backdrop-blur-md animate-notice-in"
+            className="animate-notice-in flex items-start justify-between gap-2 rounded-xl border border-emerald-300/60 bg-slate-950/95 px-3 py-2 text-xs text-emerald-50 shadow-xl backdrop-blur-md"
           >
             <div className="leading-snug">
               {tooltipItem ? (
@@ -266,7 +183,7 @@ export function ControlDeck({
                 onClearCaddy();
               }}
               aria-label="Dismiss tip"
-              className="shrink-0 rounded-md p-0.5 text-emerald-200 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+              className="shrink-0 rounded-md p-1 text-emerald-200 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -274,19 +191,178 @@ export function ControlDeck({
         </div>
       )}
 
-      {/* Floating Aim Controls + Deck Counter + Pinned Throw & Caddy Row */}
-      <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-1 px-0.5 sm:gap-1.5">
+      {/* Collapsible Effect Cards Drawer */}
+      {effectDrawerOpen && (
+        <div
+          role="dialog"
+          aria-label="Available effect cards"
+          className="animate-panel-in pointer-events-auto mx-auto mb-2 w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border-2 border-indigo-300/80 bg-slate-950/95 p-3 text-slate-100 shadow-[0_18px_42px_rgba(2,6,23,0.7)] backdrop-blur-md"
+          style={{ maxHeight: "min(48dvh, 330px)" }}
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <Sparkles className="h-4 w-4 text-amber-300" aria-hidden="true" />
+              <h2 className="text-xs font-black tracking-wide uppercase text-white">
+                Effect Cards ({effectHand.length})
+              </h2>
+              <span className="text-[11px] font-medium text-slate-400">Attach up to 1</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEffectDrawerOpen(false)}
+              aria-label="Close effect cards drawer"
+              className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-slate-200 transition hover:bg-white/20 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {effectHand.length === 0 ? (
+            <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-center text-xs font-medium text-slate-300">
+              All effect cards for this hole have been used. Fresh effects deal on the next hole.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-2">
+              {effectHand.map((fx, idx) => (
+                <EffectDrawerCard
+                  key={fx.id}
+                  card={fx}
+                  shortcutLabel={["Q", "W", "E"][idx] ?? "FX"}
+                  selected={selectedEffectId === fx.id}
+                  disabled={disabled}
+                  onSelect={handleEffectPick}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Single Expanded Card Reading Panel (shown when a disc tab is selected & drawer is closed) */}
+      {selectedDisc && !effectDrawerOpen && (
+        <ExpandedDiscCardPanel
+          card={selectedDisc}
+          attachedEffect={selectedEffect}
+          onCollapse={handleCollapseCard}
+          onDetachEffect={handleDetachEffect}
+        />
+      )}
+
+      {/* Docked Controls Container (safe-area aware, always reachable at every width) */}
+      <div className="pointer-events-auto mx-auto flex w-full max-w-lg flex-col gap-1.5">
+        {/* Row 1: Effect Toggle Pill + Attached Removable Chip + Aim Readout & Caddy */}
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setEffectDrawerOpen((open) => !open)}
+              disabled={disabled}
+              aria-expanded={effectDrawerOpen}
+              aria-label={`Toggle effect cards drawer (${effectHand.length} available)`}
+              className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold transition active:scale-[0.97] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
+                effectDrawerOpen
+                  ? "border-amber-300 bg-indigo-900/95 text-white shadow-md"
+                  : selectedEffect
+                    ? "border-indigo-300/80 bg-indigo-950/90 text-indigo-100 hover:bg-indigo-900/90"
+                    : "border-white/20 bg-slate-900/90 text-slate-100 hover:border-indigo-300/60 hover:bg-slate-800/95"
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+              <span>Effects ({effectHand.length})</span>
+              {effectDrawerOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+              ) : (
+                <ChevronUp className="h-3.5 w-3.5 opacity-80" aria-hidden="true" />
+              )}
+            </button>
+
+            {/* Removable attached effect chip (at most one at a time) */}
+            {selectedEffect && selectedEffectAccent && (
+              <div
+                className="flex min-h-[44px] min-w-0 items-center gap-1.5 rounded-xl border-2 pr-1 pl-2 text-xs font-black shadow-md"
+                style={{
+                  backgroundColor: selectedEffectAccent.bg,
+                  borderColor: selectedEffectAccent.text,
+                  color: selectedEffectAccent.text,
+                }}
+              >
+                <EffectIllustration
+                  kind={selectedEffect.kind}
+                  color={selectedEffectAccent.text}
+                  className="h-4 w-4 shrink-0"
+                />
+                <span className="truncate">{selectedEffect.name}</span>
+                <span className="hidden rounded bg-white/80 px-1 py-0.5 text-[10px] sm:inline">
+                  {selectedEffect.shortTag}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDetachEffect}
+                  disabled={disabled}
+                  aria-label={`Remove attached effect ${selectedEffect.name}`}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/75 text-slate-800 transition hover:bg-white active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            <div
+              className="flex min-h-[44px] flex-col items-center justify-center rounded-xl border border-white/15 bg-slate-900/90 px-2.5 leading-tight"
+              title="Current aim angle and expected landing lie"
+            >
+              <span className="text-[10px] font-black text-white">{compassDeg}°</span>
+              <span
+                className={`text-[9px] font-extrabold ${
+                  expectedLabel.includes("OB")
+                    ? "text-rose-300"
+                    : expectedLabel.includes("Putt")
+                      ? "text-amber-300"
+                      : expectedLabel === "No card"
+                        ? "text-slate-400"
+                        : "text-emerald-300"
+                }`}
+              >
+                {expectedLabel}
+              </span>
+            </div>
+
+            <div
+              className="hidden min-h-[44px] items-center gap-1 rounded-xl border border-white/15 bg-slate-900/90 px-2 text-[10px] font-bold text-slate-300 sm:flex"
+              title="Remaining cards in deck and discard pile (reshuffles automatically)"
+            >
+              <Layers className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+              <span>{deckCount}/{discardCount}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={onAskCaddy}
+              disabled={disabled || caddyLoading}
+              title="Ask AI Caddy for shot advice"
+              aria-label="Ask AI Caddy"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl border border-emerald-400/40 bg-emerald-950/90 px-2.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-900 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{caddyLoading ? "Reading…" : "Caddy"}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Row 2: Prominent Throw Action Flanked by Aim Adjustment Buttons */}
         <div
           role="group"
-          aria-label="Rotate throw aim"
-          className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border border-white/20 bg-slate-950/75 p-1 shadow-lg backdrop-blur-md sm:gap-1"
+          aria-label="Throw action and aim adjustment controls"
+          className="flex w-full items-center gap-1"
         >
           <button
             type="button"
             onClick={() => onRotateAim(-10)}
             disabled={disabled}
             aria-label="Rotate aim 10 degrees left"
-            className="flex h-9 min-w-[30px] items-center justify-center rounded-xl bg-white/10 px-1.5 text-[11px] font-extrabold text-white transition hover:bg-white/20 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-10 sm:min-w-[38px] sm:px-2 sm:text-xs"
+            className="flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-900/95 px-2 text-xs font-extrabold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
           >
             -10°
           </button>
@@ -295,30 +371,27 @@ export function ControlDeck({
             onClick={() => onRotateAim(-2)}
             disabled={disabled}
             aria-label="Rotate aim 2 degrees left"
-            className="flex h-9 w-7 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-10 sm:w-9"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-900/95 text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <div className="flex h-9 min-w-[60px] flex-col items-center justify-center rounded-xl bg-white/10 px-1.5 leading-tight sm:h-10 sm:min-w-[78px] sm:px-2">
-            <span className="text-[10px] font-black text-white sm:text-[11px]">{compassDeg}°</span>
-            <span
-              className={`text-[9px] font-extrabold sm:text-[10px] ${
-                expectedLabel.includes("OB")
-                  ? "text-rose-300"
-                  : expectedLabel.includes("Putt")
-                    ? "text-amber-300"
-                    : "text-emerald-300"
-              }`}
-            >
-              {expectedLabel}
-            </span>
-          </div>
+
+          <button
+            type="button"
+            onClick={onThrow}
+            disabled={disabled || !selectedDiscId}
+            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-sm font-black tracking-wide text-slate-950 shadow-lg shadow-emerald-950/50 transition duration-150 hover:bg-emerald-400 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-300 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 focus-visible:outline-none"
+          >
+            <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{selectedDisc ? `THROW · ${selectedDisc.shortName}` : "PICK A CARD"}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => onRotateAim(2)}
             disabled={disabled}
             aria-label="Rotate aim 2 degrees right"
-            className="flex h-9 w-7 items-center justify-center rounded-xl bg-white/10 text-white transition hover:bg-white/20 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-10 sm:w-9"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-900/95 text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -327,97 +400,35 @@ export function ControlDeck({
             onClick={() => onRotateAim(10)}
             disabled={disabled}
             aria-label="Rotate aim 10 degrees right"
-            className="flex h-9 min-w-[30px] items-center justify-center rounded-xl bg-white/10 px-1.5 text-[11px] font-extrabold text-white transition hover:bg-white/20 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-10 sm:min-w-[38px] sm:px-2 sm:text-xs"
+            className="flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-900/95 px-2 text-xs font-extrabold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
           >
             +10°
           </button>
         </div>
 
+        {/* Row 3: Compact 5-Tab Card Hand Strip (equal widths, zero horizontal scroll/overflow) */}
         <div
-          className="pointer-events-auto hidden shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/75 px-2.5 py-2 text-[11px] font-bold text-slate-200 backdrop-blur-md md:flex"
-          title="Remaining cards in deck and discard pile (reshuffles automatically)"
+          role="group"
+          aria-label="5-card hand strip: press Left and Right arrow keys to browse cards, Enter or Space to select, Escape to collapse"
+          className="grid w-full grid-cols-5 gap-1.5"
         >
-          <Layers className="h-3.5 w-3.5 text-emerald-400" />
-          <span>Deck {deckCount}</span>
-          <span className="text-white/30">·</span>
-          <span>Disc {discardCount}</span>
-        </div>
-
-        <div className="pointer-events-auto flex items-center gap-1 rounded-2xl border border-white/20 bg-slate-950/75 p-1 shadow-lg backdrop-blur-md sm:gap-1.5">
-          <button
-            type="button"
-            onClick={onAskCaddy}
-            disabled={disabled || caddyLoading}
-            title="Ask AI Caddy for shot advice"
-            aria-label="Ask AI Caddy"
-            className="flex h-9 w-9 items-center justify-center gap-1 rounded-xl border border-emerald-400/40 bg-emerald-950/80 text-xs font-bold text-emerald-200 transition hover:bg-emerald-900 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-10 sm:w-auto sm:px-2.5"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">{caddyLoading ? "Reading…" : "Caddy"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onThrow}
-            disabled={disabled || !selectedDiscId}
-            className="flex h-9 min-w-[82px] items-center justify-center gap-1 rounded-xl bg-emerald-500 px-3 text-xs font-black tracking-wide text-slate-950 shadow-md shadow-emerald-950/40 transition duration-150 hover:bg-emerald-400 active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-slate-600 disabled:text-slate-300 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-1 focus-visible:outline-none sm:h-10 sm:min-w-[104px] sm:gap-1.5 sm:px-4 sm:text-sm"
-          >
-            <Target className="h-4 w-4" />
-            THROW
-          </button>
-        </div>
-      </div>
-
-      {/* Unified Permanently Docked TCG Hand (equal-height cards tucked partially behind each other) */}
-      <div
-        ref={handStripRef}
-        role="group"
-        aria-label="Player card hand: click or slide across cards to bring one to the front, or use Left and Right arrow keys"
-        onPointerDown={handleHandPointerDown}
-        onPointerMove={handleHandPointerMove}
-        onPointerUp={handleHandPointerEnd}
-        onPointerCancel={handleHandPointerEnd}
-        onClickCapture={handleHandClickCapture}
-        className="tcg-hand-strip pointer-events-auto mx-auto mt-2.5 flex w-full max-w-5xl cursor-grab touch-none select-none items-end justify-center px-1"
-      >
-        {hand.map((card, idx) => (
-          <DiscCardFace
-            key={card.id}
-            card={card}
-            handIndex={idx}
-            shortcutLabel={String(idx + 1)}
-            selected={selectedDiscId === card.id}
-            isFront={frontCardId === card.id}
-            disabled={disabled}
-            onSelect={handleClickDisc}
-            onShowInfo={handleShowInfo}
-            onCardKeyDown={handleCardKeyDown}
-            buttonRef={(el) => {
-              cardButtonRefs.current[idx] = el;
-            }}
-          />
-        ))}
-
-        {effectHand.map((fx, fxIdx) => {
-          const unifiedIdx = hand.length + fxIdx;
-          return (
-            <EffectCardFace
-              key={fx.id}
-              card={fx}
-              handIndex={unifiedIdx}
-              shortcutLabel={["Q", "W", "E"][fxIdx] ?? "FX"}
-              selected={selectedEffectId === fx.id}
-              isFront={frontCardId === fx.id}
+          {hand.map((card, idx) => (
+            <DiscCardTab
+              key={card.id}
+              card={card}
+              handIndex={idx}
+              shortcutLabel={String(idx + 1)}
+              selected={selectedDiscId === card.id}
               disabled={disabled}
-              onSelect={handleClickEffect}
+              onSelect={handleTabSelect}
               onShowInfo={handleShowInfo}
-              onCardKeyDown={handleCardKeyDown}
+              onCardKeyDown={handleTabKeyDown}
               buttonRef={(el) => {
-                cardButtonRefs.current[unifiedIdx] = el;
+                tabButtonRefs.current[idx] = el;
               }}
             />
-          );
-        })}
+          ))}
+        </div>
       </div>
     </section>
   );
