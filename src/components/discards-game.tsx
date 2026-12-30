@@ -5,6 +5,7 @@ import {
   Calendar,
   ClipboardList,
   Flag,
+  Navigation,
   RotateCcw,
   Trophy,
   Volume2,
@@ -108,6 +109,8 @@ export function DiscardsGame() {
   // AI Caddy state
   const [caddyLoading, setCaddyLoading] = useState(false);
   const [caddyMessage, setCaddyMessage] = useState<string | null>(null);
+  const [dockHeight, setDockHeight] = useState(250);
+  const dockRef = useRef<HTMLDivElement | null>(null);
 
   const hubBridgeRef = useRef<ReturnType<typeof createHubBridge> | null>(null);
 
@@ -658,10 +661,25 @@ export function DiscardsGame() {
     }
   };
 
+  // Measure docked bottom controls height so HoleMap centers the hole & disc in the unobstructed region
+  useEffect(() => {
+    const el = dockRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const h = Math.round(entry.contentRect.height);
+        if (h > 60) setDockHeight(h);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // Keyboard controls for aim, card selection, and throw
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
+        e.defaultPrevented ||
         clubhouseOpen ||
         scorecardDrawerOpen ||
         confirmAction ||
@@ -714,245 +732,299 @@ export function DiscardsGame() {
   const completedPar = round.holeScores.reduce((s, h) => s + h.par, 0);
   const cumulativeVsPar = completedStrokes - completedPar;
   const showFirstThrowHint = round.holeIndex === 0 && round.holeStrokes === 0 && round.status === "playing";
+  const effectiveWind = preview?.effectiveWind ?? round.wind;
+  const windModified =
+    effectiveWind.speedMph !== round.wind.speedMph ||
+    effectiveWind.directionDeg !== round.wind.directionDeg;
+  const distToPinFt = Math.round(dist(round.discPos, currentHole.basket));
+
+  const lieBadge =
+    round.currentSurface === "tee"
+      ? { label: "TEE", cls: "bg-emerald-500/25 text-emerald-200 border-emerald-400/35" }
+      : round.currentSurface === "fairway"
+        ? { label: "FAIRWAY", cls: "bg-emerald-500/25 text-emerald-200 border-emerald-400/35" }
+        : round.currentSurface === "rough"
+          ? { label: "ROUGH (-12%)", cls: "bg-amber-500/25 text-amber-200 border-amber-400/40" }
+          : { label: "CHAINS", cls: "bg-amber-400/30 text-amber-200 border-amber-300/50" };
 
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-emerald-950 text-slate-900">
-      {/* Compact Top HUD */}
-      <header className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-emerald-800/70 bg-emerald-900 px-2.5 text-white shadow-sm sm:px-4">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-400 text-xs font-black text-emerald-950 shadow-xs">
-              D
-            </span>
-            <span className="hidden text-sm font-black tracking-tight sm:inline">Discards</span>
-          </div>
+    <div className="relative h-[100dvh] w-full overflow-hidden bg-emerald-950 text-slate-900">
+      {/* Full-Screen Edge-to-Edge Interactive Top-Down Hole Map */}
+      <HoleMap
+        hole={currentHole}
+        discPos={round.discPos}
+        currentSurface={round.currentSurface}
+        aimAngleRad={round.aimAngleRad}
+        preview={preview}
+        shotHistory={round.shotHistory}
+        obMarkers={round.obMarkers}
+        animatingThrow={animatingThrow}
+        reducedMotion={reducedMotion}
+        topInsetPx={84}
+        bottomInsetPx={dockHeight}
+        onAimChange={handleAimChange}
+        onThrowAnimationComplete={handleThrowAnimationComplete}
+        showFirstThrowHint={showFirstThrowHint}
+      />
 
-          {/* Course mode pill toggle */}
-          <div className="flex rounded-lg bg-emerald-950/60 p-0.5 text-[11px] font-bold">
-            <button
-              type="button"
-              onClick={() => requestCourseSwitch("pinecrest-9")}
-              className={`rounded-md px-2 py-1 transition ${
-                round.courseId === "pinecrest-9"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "text-emerald-200 hover:text-white"
-              }`}
-            >
-              Pinecrest
-            </button>
-            <button
-              type="button"
-              onClick={() => requestCourseSwitch("daily-9")}
-              className={`flex items-center gap-1 rounded-md px-2 py-1 transition ${
-                round.courseId === "daily-9"
-                  ? "bg-amber-400 text-emerald-950 shadow-xs"
-                  : "text-emerald-200 hover:text-white"
-              }`}
-            >
-              <Calendar className="h-3 w-3" />
-              Daily
-            </button>
-          </div>
-        </div>
-
-        {/* Center Hole / Par / Stroke Readout */}
-        <div className="flex items-center gap-2 text-xs">
-          <div className="leading-tight text-center">
-            <div className="font-extrabold">
-              H{currentHole.number}
-              <span className="hidden text-emerald-200 sm:inline"> · {currentHole.name}</span>
+      {/* Floating Translucent Top HUD (pointer-events-none outside pills so map stays draggable) */}
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col gap-1.5 bg-gradient-to-b from-slate-950/70 via-slate-950/25 to-transparent px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-3 text-white sm:px-4">
+        <div className="flex items-center justify-between gap-1 sm:gap-1.5">
+          {/* Left: Brand + Course Switcher */}
+          <div className="pointer-events-auto flex items-center gap-1 rounded-2xl border border-white/15 bg-slate-950/72 p-1 shadow-lg backdrop-blur-md sm:gap-1.5">
+            <div className="hidden items-center gap-1.5 pl-1 sm:flex">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-amber-400 text-xs font-black text-emerald-950 shadow-xs">
+                D
+              </span>
+              <span className="text-xs font-black tracking-tight">Discards</span>
             </div>
-            <div className="text-[10px] font-semibold text-emerald-200">
-              Par {currentHole.par} · Shot {round.holeStrokes + (round.status === "playing" ? 1 : 0)}
+
+            <div className="flex rounded-xl bg-white/10 p-0.5 text-[10px] font-bold sm:text-[11px]">
+              <button
+                type="button"
+                onClick={() => requestCourseSwitch("pinecrest-9")}
+                className={`rounded-lg px-1.5 py-1 transition focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:px-2 ${
+                  round.courseId === "pinecrest-9"
+                    ? "bg-emerald-500 text-slate-950 shadow-xs"
+                    : "text-emerald-100 hover:text-white"
+                }`}
+              >
+                Pinecrest
+              </button>
+              <button
+                type="button"
+                onClick={() => requestCourseSwitch("daily-9")}
+                className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 transition focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:gap-1 sm:px-2 ${
+                  round.courseId === "daily-9"
+                    ? "bg-amber-400 text-emerald-950 shadow-xs"
+                    : "text-emerald-100 hover:text-white"
+                }`}
+              >
+                <Calendar className="h-3 w-3" />
+                Daily
+              </button>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setScorecardDrawerOpen(true)}
-            aria-label="Open scorecard"
-            className="flex h-8 items-center gap-1 rounded-lg border border-emerald-700 bg-emerald-950/60 px-2 text-xs font-extrabold text-amber-300 transition hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
-          >
-            <ClipboardList className="h-3.5 w-3.5" />
-            <span>{formatScoreVsPar(cumulativeVsPar)}</span>
-          </button>
-        </div>
 
-        {/* Right Actions */}
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => {
-              setClubhouseTab(round.courseId === "daily-9" ? "daily" : "all-time");
-              setClubhouseOpen(true);
-            }}
-            aria-label="Open leaderboards and profile"
-            title="Leaderboards & Profile"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-100 transition hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
-          >
-            <Trophy className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={handleToggleMute}
-            aria-label={muted ? "Unmute sound effects" : "Mute sound effects"}
-            title={muted ? "Unmute" : "Mute"}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-100 transition hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
-          >
-            {muted ? <VolumeX className="h-4 w-4 text-rose-300" /> : <Volume2 className="h-4 w-4" />}
-          </button>
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setMenuOpen((o) => !o)}
-              aria-label="Round options"
-              title="Restart or forfeit"
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-emerald-100 transition hover:bg-emerald-800 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </button>
-            {menuOpen && (
-              <div className="absolute top-11 right-0 z-50 w-48 rounded-xl border border-stone-200 bg-white p-1.5 text-xs font-bold text-slate-800 shadow-xl animate-notice-in">
-                <button
-                  type="button"
-                  onClick={() => setConfirmAction({ kind: "restart_hole" })}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-stone-100"
-                >
-                  <RotateCcw className="h-3.5 w-3.5 text-emerald-700" />
-                  Restart Hole {currentHole.number}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmAction({ kind: "restart_round" })}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-stone-100"
-                >
-                  <RotateCcw className="h-3.5 w-3.5 text-amber-600" />
-                  Restart Full Round
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmAction({ kind: "forfeit_round" })}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-rose-600 hover:bg-rose-50"
-                >
-                  <Flag className="h-3.5 w-3.5" />
-                  Forfeit Round
-                </button>
+          {/* Center: Hole / Par / Shot / Scorecard Pill */}
+          <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-white/15 bg-slate-950/72 px-2 py-1 text-xs shadow-lg backdrop-blur-md sm:gap-2 sm:px-2.5">
+            <div className="leading-tight">
+              <div className="text-[11px] font-extrabold sm:text-xs">
+                H{currentHole.number}
+                <span className="hidden text-emerald-200 md:inline"> · {currentHole.name}</span>
               </div>
-            )}
+              <div className="text-[9px] font-semibold text-emerald-200 sm:text-[10px]">
+                Par {currentHole.par} · Shot {round.holeStrokes + (round.status === "playing" ? 1 : 0)}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setScorecardDrawerOpen(true)}
+              aria-label="Open scorecard"
+              className="flex h-7 items-center gap-1 rounded-xl border border-amber-300/35 bg-amber-400/15 px-1.5 text-[11px] font-extrabold text-amber-300 transition hover:bg-amber-400/25 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-8 sm:px-2 sm:text-xs"
+            >
+              <ClipboardList className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <span>{formatScoreVsPar(cumulativeVsPar)}</span>
+            </button>
           </div>
-        </div>
-      </header>
 
-      {/* Non-blocking Resume Saved Round or Midnight Rollover bar */}
-      {resumableRound && (
-        <div className="z-20 flex items-center justify-between gap-2 bg-amber-100 px-3 py-1.5 text-xs font-semibold text-amber-950">
-          <span>
-            Unfinished {resumableRound.courseId === "daily-9" ? "Daily 9" : "Pinecrest 9"} round on
-            Hole {resumableRound.holeIndex + 1}.
-          </span>
-          <div className="flex items-center gap-1.5">
+          {/* Right: Clubhouse, Mute, Restart Menu */}
+          <div className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border border-white/15 bg-slate-950/72 p-0.5 shadow-lg backdrop-blur-md sm:p-1">
             <button
               type="button"
               onClick={() => {
-                setRound(resumableRound);
-                setResumableRound(null);
+                setClubhouseTab(round.courseId === "daily-9" ? "daily" : "all-time");
+                setClubhouseOpen(true);
               }}
-              className="rounded-lg bg-amber-800 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-amber-900"
+              aria-label="Open leaderboards and profile"
+              title="Leaderboards & Profile"
+              className="flex h-7 w-7 items-center justify-center rounded-xl text-emerald-100 transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-8 sm:w-8"
             >
-              Resume
+              <Trophy className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>
             <button
               type="button"
-              onClick={() => {
-                setResumableRound(null);
-                persistActiveRound(null);
-              }}
-              className="rounded-lg px-1.5 py-1 text-[11px] text-amber-800 hover:bg-amber-200"
+              onClick={handleToggleMute}
+              aria-label={muted ? "Unmute sound effects" : "Mute sound effects"}
+              title={muted ? "Unmute" : "Mute"}
+              className="flex h-7 w-7 items-center justify-center rounded-xl text-emerald-100 transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-8 sm:w-8"
             >
-              Dismiss
+              {muted ? <VolumeX className="h-3.5 w-3.5 text-rose-300 sm:h-4 sm:w-4" /> : <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
             </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-label="Round options"
+                title="Restart or forfeit"
+                className="flex h-7 w-7 items-center justify-center rounded-xl text-emerald-100 transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-8 sm:w-8"
+              >
+                <RotateCcw className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              </button>
+              {menuOpen && (
+                <div className="absolute top-10 right-0 z-50 w-48 rounded-xl border border-stone-200 bg-white p-1.5 text-xs font-bold text-slate-800 shadow-xl animate-notice-in">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction({ kind: "restart_hole" })}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-stone-100"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 text-emerald-700" />
+                    Restart Hole {currentHole.number}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction({ kind: "restart_round" })}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-stone-100"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 text-amber-600" />
+                    Restart Full Round
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction({ kind: "forfeit_round" })}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-rose-600 hover:bg-rose-50"
+                  >
+                    <Flag className="h-3.5 w-3.5" />
+                    Forfeit Round
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      )}
 
-      {dailyRolloverNotice && (
-        <div className="z-20 flex items-center justify-between gap-2 bg-cyan-100 px-3 py-1.5 text-xs font-semibold text-cyan-950">
-          <span>New local day ({localDateKey})! Today&apos;s Daily 9 challenge is live.</span>
-          <button
-            type="button"
-            onClick={() => startFreshRound("daily-9")}
-            className="rounded-lg bg-cyan-800 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-cyan-900"
-          >
-            Play Today&apos;s Daily 9
-          </button>
-        </div>
-      )}
-
-      {/* Interactive Top-Down Hole Map */}
-      <div className="relative flex flex-1 min-h-0 flex-col">
-        <HoleMap
-          hole={currentHole}
-          discPos={round.discPos}
-          currentSurface={round.currentSurface}
-          aimAngleRad={round.aimAngleRad}
-          wind={round.wind}
-          preview={preview}
-          shotHistory={round.shotHistory}
-          obMarkers={round.obMarkers}
-          animatingThrow={animatingThrow}
-          reducedMotion={reducedMotion}
-          onAimChange={handleAimChange}
-          onThrowAnimationComplete={handleThrowAnimationComplete}
-          showFirstThrowHint={showFirstThrowHint}
-        />
-
-        {/* Floating Throw Result Banner */}
-        {statusBanner && round.status === "playing" && (
+        {/* Floating Wind Compass & Lie/Distance Readout Pills */}
+        <div className="flex items-start justify-between gap-2">
           <div
-            role="status"
-            aria-live="polite"
-            className={`pointer-events-auto absolute bottom-2.5 left-2.5 right-14 z-20 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-lg backdrop-blur-md animate-notice-in sm:right-auto sm:max-w-md ${
-              statusBanner.tone === "ob"
-                ? "border-rose-300 bg-rose-950/90 text-rose-100"
-                : statusBanner.tone === "warn"
-                  ? "border-amber-300 bg-amber-950/90 text-amber-100"
-                  : statusBanner.tone === "good"
-                    ? "border-emerald-300 bg-emerald-950/90 text-emerald-100"
-                    : "border-white/20 bg-slate-950/85 text-white"
-            }`}
+            className="pointer-events-auto flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/72 px-2.5 py-1 text-white shadow-md backdrop-blur-md"
+            title="Current wind direction and speed (affects disc flight)"
           >
-            <span>{statusBanner.text}</span>
+            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10">
+              <Navigation
+                className="h-3.5 w-3.5 text-sky-300 transition-transform duration-300"
+                style={{ transform: `rotate(${effectiveWind.directionDeg}deg)` }}
+                aria-hidden="true"
+              />
+            </div>
+            <div className="leading-tight">
+              <div className="text-[9px] font-bold tracking-wider uppercase text-slate-300">
+                Wind {windModified ? "(FX)" : ""}
+              </div>
+              <div className="text-[11px] font-extrabold">
+                {effectiveWind.speedMph === 0
+                  ? "Calm"
+                  : `${effectiveWind.speedMph} mph ${windLabel(effectiveWind.directionDeg)}`}
+              </div>
+            </div>
+          </div>
+
+          <div className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/72 px-2.5 py-1 text-white shadow-md backdrop-blur-md">
+            <span className="text-[11px] font-extrabold">{distToPinFt} ft</span>
+            <span className="text-[10px] text-slate-300">to pin</span>
+            <span
+              className={`rounded-md border px-1.5 py-0.5 text-[9px] font-black tracking-wide ${lieBadge.cls}`}
+            >
+              {lieBadge.label}
+            </span>
+          </div>
+        </div>
+
+        {/* Non-blocking Floating Resume Saved Round or Midnight Rollover Notices */}
+        {resumableRound && (
+          <div className="pointer-events-auto mx-auto flex w-full max-w-lg items-center justify-between gap-2 rounded-xl border border-amber-300/60 bg-amber-100/95 px-3 py-1.5 text-xs font-semibold text-amber-950 shadow-lg backdrop-blur-md">
+            <span>
+              Unfinished {resumableRound.courseId === "daily-9" ? "Daily 9" : "Pinecrest 9"} round on
+              Hole {resumableRound.holeIndex + 1}.
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setRound(resumableRound);
+                  setResumableRound(null);
+                }}
+                className="rounded-lg bg-amber-800 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-amber-900"
+              >
+                Resume
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setResumableRound(null);
+                  persistActiveRound(null);
+                }}
+                className="rounded-lg px-1.5 py-1 text-[11px] text-amber-800 hover:bg-amber-200"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+
+        {dailyRolloverNotice && (
+          <div className="pointer-events-auto mx-auto flex w-full max-w-lg items-center justify-between gap-2 rounded-xl border border-cyan-300/60 bg-cyan-100/95 px-3 py-1.5 text-xs font-semibold text-cyan-950 shadow-lg backdrop-blur-md">
+            <span>New local day ({localDateKey})! Today&apos;s Daily 9 challenge is live.</span>
             <button
               type="button"
-              onClick={() => setStatusBanner(null)}
-              aria-label="Dismiss status"
-              className="shrink-0 rounded p-0.5 opacity-75 hover:opacity-100"
+              onClick={() => startFreshRound("daily-9")}
+              className="rounded-lg bg-cyan-800 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-cyan-900"
             >
-              <X className="h-3.5 w-3.5" />
+              Play Today&apos;s Daily 9
             </button>
           </div>
         )}
-      </div>
+      </header>
 
-      {/* Bottom Thumb-Zone Control Deck */}
-      <ControlDeck
-        hand={round.hand}
-        effectHand={round.effectHand}
-        deckCount={round.deck.length}
-        discardCount={round.discard.length}
-        selectedDiscId={round.selectedDiscId}
-        selectedEffectId={round.selectedEffectId}
-        aimAngleRad={round.aimAngleRad}
-        preview={preview}
-        disabled={round.status !== "playing" || Boolean(animatingThrow)}
-        onSelectDisc={handleSelectDisc}
-        onSelectEffect={handleSelectEffect}
-        onRotateAim={handleRotateAim}
-        onThrow={handleThrow}
-        onAskCaddy={() => void handleAskCaddy()}
-        caddyLoading={caddyLoading}
-        caddyMessage={caddyMessage}
-        onClearCaddy={() => setCaddyMessage(null)}
-      />
+      {/* Floating Throw Result Toast positioned cleanly above the docked card strip */}
+      {statusBanner && round.status === "playing" && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{ bottom: `${dockHeight + 10}px` }}
+          className={`pointer-events-auto absolute left-2.5 right-14 z-20 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-lg backdrop-blur-md animate-notice-in sm:right-auto sm:max-w-md ${
+            statusBanner.tone === "ob"
+              ? "border-rose-300 bg-rose-950/90 text-rose-100"
+              : statusBanner.tone === "warn"
+                ? "border-amber-300 bg-amber-950/90 text-amber-100"
+                : statusBanner.tone === "good"
+                  ? "border-emerald-300 bg-emerald-950/90 text-emerald-100"
+                  : "border-white/20 bg-slate-950/85 text-white"
+          }`}
+        >
+          <span>{statusBanner.text}</span>
+          <button
+            type="button"
+            onClick={() => setStatusBanner(null)}
+            aria-label="Dismiss status"
+            className="shrink-0 rounded p-0.5 opacity-75 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Permanently Docked Bottom Controls & Physical Card Hand Overlay */}
+      <div ref={dockRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
+        <ControlDeck
+          hand={round.hand}
+          effectHand={round.effectHand}
+          deckCount={round.deck.length}
+          discardCount={round.discard.length}
+          selectedDiscId={round.selectedDiscId}
+          selectedEffectId={round.selectedEffectId}
+          aimAngleRad={round.aimAngleRad}
+          preview={preview}
+          disabled={round.status !== "playing" || Boolean(animatingThrow)}
+          onSelectDisc={handleSelectDisc}
+          onSelectEffect={handleSelectEffect}
+          onRotateAim={handleRotateAim}
+          onThrow={handleThrow}
+          onAskCaddy={() => void handleAskCaddy()}
+          caddyLoading={caddyLoading}
+          caddyMessage={caddyMessage}
+          onClearCaddy={() => setCaddyMessage(null)}
+        />
+      </div>
 
       {/* Between-Hole Summary */}
       {round.status === "hole_complete" && (

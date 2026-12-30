@@ -1,15 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Crosshair, Minus, Plus, Wind } from "lucide-react";
-import { dist, windLabel } from "@/lib/game/physics";
+import { Crosshair, Minus, Plus } from "lucide-react";
 import type {
   HoleDefinition,
   Point,
   ResolvedThrow,
   ShotPreview,
   SurfaceKind,
-  WindState,
 } from "@/lib/game/types";
 
 type Particle = {
@@ -28,12 +26,13 @@ type HoleMapProps = {
   discPos: Point;
   currentSurface: SurfaceKind;
   aimAngleRad: number;
-  wind: WindState;
   preview: ShotPreview | null;
   shotHistory: Point[][];
   obMarkers: Point[];
   animatingThrow: ResolvedThrow | null;
   reducedMotion: boolean;
+  topInsetPx: number;
+  bottomInsetPx: number;
   onAimChange: (newAngleRad: number) => void;
   onThrowAnimationComplete: () => void;
   showFirstThrowHint?: boolean;
@@ -73,12 +72,13 @@ export function HoleMap({
   discPos,
   currentSurface,
   aimAngleRad,
-  wind,
   preview,
   shotHistory,
   obMarkers,
   animatingThrow,
   reducedMotion,
+  topInsetPx,
+  bottomInsetPx,
   onAimChange,
   onThrowAnimationComplete,
   showFirstThrowHint = false,
@@ -86,20 +86,17 @@ export function HoleMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // Camera state (world center & zoom scale in px per foot)
   const cameraRef = useRef({
     cx: hole.tee.x,
     cy: hole.tee.y - 80,
     targetCx: hole.tee.x,
     targetCy: hole.tee.y - 80,
-    zoom: 1.15,
-    targetZoom: 1.15,
+    zoom: 1.0,
+    targetZoom: 1.0,
   });
 
-  const [zoomDisplay, setZoomDisplay] = useState(100);
-  const [size, setSize] = useState({ w: 600, h: 420 });
+  const [size, setSize] = useState({ w: 800, h: 640 });
 
-  // Animation & juice refs
   const particlesRef = useRef<Particle[]>([]);
   const shakeRef = useRef({ mag: 0, decay: 0.88 });
   const animStateRef = useRef<{
@@ -116,7 +113,6 @@ export function HoleMap({
     throwData: null,
   });
 
-  // Pointer interaction state
   const pointerRef = useRef<{
     mode: "none" | "pan" | "aim";
     pointerId: number | null;
@@ -124,23 +120,35 @@ export function HoleMap({
     lastY: number;
   }>({ mode: "none", pointerId: null, lastX: 0, lastY: 0 });
 
-  const fitZoomForHole = useCallback(
-    (w: number, h: number) => {
-      const zX = (w - 32) / hole.width;
-      const zY = (h - 32) / hole.height;
-      return Math.max(0.68, Math.min(1.5, Math.min(zX, zY) * 0.94));
+  // Vertical center of the unobstructed map area (between floating top HUD and docked bottom cards)
+  const safeCenterY = useCallback(
+    (h: number) => {
+      const safeTop = Math.min(h * 0.25, topInsetPx);
+      const safeBottom = Math.min(h * 0.45, bottomInsetPx);
+      return safeTop + (h - safeTop - safeBottom) / 2;
     },
-    [hole.width, hole.height],
+    [topInsetPx, bottomInsetPx],
   );
 
-  // Observe container resize
+  const fitZoomForHole = useCallback(
+    (w: number, h: number) => {
+      const safeH = Math.max(180, h - topInsetPx - bottomInsetPx - 20);
+      const safeW = Math.max(200, w - 32);
+      const zX = safeW / hole.width;
+      const zY = safeH / hole.height;
+      return Math.max(0.62, Math.min(1.5, Math.min(zX, zY) * 0.96));
+    },
+    [hole.width, hole.height, topInsetPx, bottomInsetPx],
+  );
+
+  // Observe full-screen container resize
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const w = Math.max(240, Math.floor(entry.contentRect.width));
-        const h = Math.max(200, Math.floor(entry.contentRect.height));
+        const h = Math.max(240, Math.floor(entry.contentRect.height));
         setSize({ w, h });
       }
     });
@@ -148,28 +156,36 @@ export function HoleMap({
     return () => ro.disconnect();
   }, []);
 
-  // Auto-center camera on disc (biased toward basket so target stays framed) when hole or discPos changes
+  // Auto-center camera on disc (biased toward basket) inside the unobstructed safe region
   useEffect(() => {
     const baseZoom = fitZoomForHole(size.w, size.h);
     const cam = cameraRef.current;
     const isTee = currentSurface === "tee";
-    const discWeight = isTee ? 0.52 : 0.72;
-    const biasX = discPos.x * discWeight + hole.basket.x * (1 - discWeight);
-    const biasY = discPos.y * discWeight + hole.basket.y * (1 - discWeight);
-    cam.targetCx = biasX;
-    cam.targetCy = biasY;
+    const discWeight = isTee ? 0.5 : 0.7;
+    cam.targetCx = discPos.x * discWeight + hole.basket.x * (1 - discWeight);
+    cam.targetCy = discPos.y * discWeight + hole.basket.y * (1 - discWeight);
     cam.targetZoom = Math.max(cam.targetZoom, baseZoom);
     if (reducedMotion) {
       cam.cx = cam.targetCx;
       cam.cy = cam.targetCy;
       cam.zoom = cam.targetZoom;
     }
-  }, [hole.number, currentSurface, discPos.x, discPos.y, hole.basket.x, hole.basket.y, fitZoomForHole, size.w, size.h, reducedMotion]);
+  }, [
+    hole.number,
+    currentSurface,
+    discPos.x,
+    discPos.y,
+    hole.basket.x,
+    hole.basket.y,
+    fitZoomForHole,
+    size.w,
+    size.h,
+    reducedMotion,
+  ]);
 
   // Reset zoom neatly on new hole
   useEffect(() => {
-    const z = fitZoomForHole(size.w, size.h);
-    cameraRef.current.targetZoom = z;
+    cameraRef.current.targetZoom = fitZoomForHole(size.w, size.h);
   }, [hole.number, fitZoomForHole, size.w, size.h]);
 
   const spawnBurst = useCallback((pt: Point, color: string, count: number, speed = 2.6) => {
@@ -190,19 +206,16 @@ export function HoleMap({
     }
   }, []);
 
-  // Trigger throw animation when animatingThrow prop becomes non-null
   useEffect(() => {
     if (!animatingThrow) {
       animStateRef.current.active = false;
       animStateRef.current.throwData = null;
       return;
     }
-
     if (reducedMotion) {
       onThrowAnimationComplete();
       return;
     }
-
     animStateRef.current = {
       active: true,
       startedAt: 0,
@@ -212,27 +225,28 @@ export function HoleMap({
     };
   }, [animatingThrow, reducedMotion, onThrowAnimationComplete]);
 
-  // Helper: convert screen (canvas-local) coords <-> world coords
   const screenToWorld = useCallback(
     (sx: number, sy: number): Point => {
       const cam = cameraRef.current;
+      const cyScreen = safeCenterY(size.h);
       return {
         x: (sx - size.w / 2) / cam.zoom + cam.cx,
-        y: (sy - size.h / 2) / cam.zoom + cam.cy,
+        y: (sy - cyScreen) / cam.zoom + cam.cy,
       };
     },
-    [size.w, size.h],
+    [size.w, size.h, safeCenterY],
   );
 
   const worldToScreen = useCallback(
     (wx: number, wy: number): Point => {
       const cam = cameraRef.current;
+      const cyScreen = safeCenterY(size.h);
       return {
         x: (wx - cam.cx) * cam.zoom + size.w / 2,
-        y: (wy - cam.cy) * cam.zoom + size.h / 2,
+        y: (wy - cam.cy) * cam.zoom + cyScreen,
       };
     },
-    [size.w, size.h],
+    [size.w, size.h, safeCenterY],
   );
 
   const getAimHandleWorld = useCallback((): Point => {
@@ -257,14 +271,13 @@ export function HoleMap({
 
     const render = (now: number) => {
       const cam = cameraRef.current;
+      const cyScreen = safeCenterY(size.h);
 
-      // Smooth camera lerp
       const lerpFactor = reducedMotion ? 1 : 0.14;
       cam.cx += (cam.targetCx - cam.cx) * lerpFactor;
       cam.cy += (cam.targetCy - cam.cy) * lerpFactor;
       cam.zoom += (cam.targetZoom - cam.zoom) * lerpFactor;
 
-      // Flight animation progression
       let liveDiscPos: Point = discPos;
       let liveTrail: Point[] = [];
       const anim = animStateRef.current;
@@ -278,14 +291,12 @@ export function HoleMap({
           anim.startedAt = now;
         }
         if (now < anim.hitStopUntil) {
-          // Freeze-frame hit-stop!
           const endIdx = fullPath.length - 1;
           liveDiscPos = fullPath[endIdx];
           liveTrail = fullPath;
         } else {
           const elapsed = Math.max(0, now - anim.startedAt);
           const rawT = Math.max(0, Math.min(1, elapsed / durationMs));
-          // Cubic ease-out
           const easedT = Math.max(0, Math.min(1, 1 - Math.pow(1 - rawT, 2.4)));
           const floatIdx = easedT * (fullPath.length - 1);
           const idx0 = Math.max(0, Math.min(fullPath.length - 1, Math.floor(floatIdx)));
@@ -297,7 +308,6 @@ export function HoleMap({
           };
           liveTrail = [...fullPath.slice(0, idx0 + 1), liveDiscPos];
 
-          // Gently track flying disc
           cam.targetCx = liveDiscPos.x;
           cam.targetCy = liveDiscPos.y;
 
@@ -331,7 +341,6 @@ export function HoleMap({
         }
       }
 
-      // Micro screen-shake offset
       let shakeX = 0;
       let shakeY = 0;
       if (!reducedMotion && shakeRef.current.mag > 0.2) {
@@ -345,20 +354,20 @@ export function HoleMap({
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Clear background (deep forest rough)
-      ctx.fillStyle = "#14532d";
+      // Edge-to-edge forest canopy backdrop
+      ctx.fillStyle = "#114225";
       ctx.fillRect(0, 0, size.w, size.h);
 
-      // Apply camera transform
-      ctx.translate(size.w / 2 + shakeX, size.h / 2 + shakeY);
+      // Apply camera transform centered in safe unobstructed region
+      ctx.translate(size.w / 2 + shakeX, cyScreen + shakeY);
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.cx, -cam.cy);
 
-      // Outer course boundary card
+      // Course grounds
       ctx.fillStyle = "#166534";
       ctx.fillRect(0, 0, hole.width, hole.height);
 
-      // Subtle rough texture grid
+      // Subtle rough grid
       ctx.strokeStyle = "rgba(255,255,255,0.035)";
       ctx.lineWidth = 1;
       for (let gx = 0; gx <= hole.width; gx += 40) {
@@ -374,14 +383,13 @@ export function HoleMap({
         ctx.stroke();
       }
 
-      // 1. Water OB (drawn beneath fairways so Island Green fairway overrides lake)
+      // 1. Water OB
       for (const poly of hole.waterOb) {
         ctx.save();
         tracePoly(ctx, poly);
         ctx.fillStyle = "#0284c7";
         ctx.fill();
         ctx.clip();
-        // Diagonal wave hatching (colorblind-safe visual pattern)
         ctx.strokeStyle = "rgba(224, 242, 254, 0.28)";
         ctx.lineWidth = 2;
         for (let d = -hole.height; d < hole.width + hole.height; d += 18) {
@@ -413,7 +421,6 @@ export function HoleMap({
         ctx.fillStyle = "#4ade80";
         ctx.fill();
         ctx.clip();
-        // Sunlit mowing stripes
         ctx.fillStyle = "rgba(255,255,255,0.14)";
         for (let sy = 0; sy < hole.height; sy += 28) {
           ctx.fillRect(0, sy, hole.width, 14);
@@ -433,7 +440,6 @@ export function HoleMap({
         ctx.fillStyle = "#e7e5e4";
         ctx.fill();
         ctx.clip();
-        // Cross-hatch gravel pattern
         ctx.strokeStyle = "rgba(120, 113, 108, 0.25)";
         ctx.lineWidth = 1.5;
         for (let d = -hole.height; d < hole.width + hole.height; d += 12) {
@@ -461,7 +467,6 @@ export function HoleMap({
         ctx.restore();
       }
 
-      // Course perimeter border
       ctx.strokeStyle = "rgba(255,255,255,0.22)";
       ctx.lineWidth = 2;
       ctx.strokeRect(2, 2, hole.width - 4, hole.height - 4);
@@ -512,7 +517,7 @@ export function HoleMap({
         ctx.fillText("OB", ob.x, ob.y + 3);
       }
 
-      // 7. Basket & Circle-1 putting ring
+      // 7. Basket & putting ring
       const pulse = reducedMotion ? 0 : Math.sin(now * 0.006) * 2.5;
       ctx.beginPath();
       ctx.arc(hole.basket.x, hole.basket.y, 33, 0, Math.PI * 2);
@@ -524,7 +529,6 @@ export function HoleMap({
       ctx.stroke();
       ctx.setLineDash([]);
 
-      // Basket glow when in putt range
       if (preview?.isPuttLine) {
         ctx.beginPath();
         ctx.arc(hole.basket.x, hole.basket.y, 16 + pulse, 0, Math.PI * 2);
@@ -532,7 +536,6 @@ export function HoleMap({
         ctx.fill();
       }
 
-      // Basket outer rim & chains
       ctx.beginPath();
       ctx.arc(hole.basket.x, hole.basket.y, 9, 0, Math.PI * 2);
       ctx.fillStyle = "#f59e0b";
@@ -551,15 +554,13 @@ export function HoleMap({
       ctx.textAlign = "center";
       ctx.fillText("PIN", hole.basket.x, hole.basket.y - 13);
 
-      // 8. Trees (drawn before preview so player can read flight lines cleanly over canopy)
+      // 8. Trees
       for (const tree of hole.trees) {
-        // Soft ground shadow
         ctx.beginPath();
         ctx.arc(tree.x + 4, tree.y + 5, tree.canopyRadius, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
         ctx.fill();
 
-        // Canopy silhouette
         ctx.beginPath();
         if (tree.kind === "pine") {
           const spikes = 9;
@@ -586,7 +587,6 @@ export function HoleMap({
           ctx.stroke();
         }
 
-        // Trunk hitbox center (clear dark brown dot)
         ctx.beginPath();
         ctx.arc(tree.x, tree.y, tree.trunkRadius * 0.72, 0, Math.PI * 2);
         ctx.fillStyle = "#78350f";
@@ -596,9 +596,8 @@ export function HoleMap({
         ctx.stroke();
       }
 
-      // 9. Live Shot Preview (when not mid-throw)
+      // 9. Live Shot Preview
       if (preview && !anim.active) {
-        // Variability envelope ellipse
         const isObPreview =
           preview.expectedSurface === "water_ob" || preview.expectedSurface === "path_ob";
         const envColor = preview.isPuttLine
@@ -628,7 +627,6 @@ export function HoleMap({
         ctx.setLineDash([]);
         ctx.restore();
 
-        // Projected air flight curve
         if (preview.flightPoints.length > 1) {
           ctx.beginPath();
           ctx.moveTo(preview.flightPoints[0].x, preview.flightPoints[0].y);
@@ -646,7 +644,6 @@ export function HoleMap({
           ctx.setLineDash([]);
         }
 
-        // Projected ground roll curve
         if (preview.rollPoints.length > 0) {
           const td = preview.flightPoints[preview.flightPoints.length - 1];
           ctx.beginPath();
@@ -661,13 +658,11 @@ export function HoleMap({
           ctx.setLineDash([]);
         }
 
-        // Expected landing crosshair dot
         ctx.beginPath();
         ctx.arc(preview.expectedLanding.x, preview.expectedLanding.y, 4.5, 0, Math.PI * 2);
         ctx.fillStyle = envStroke;
         ctx.fill();
 
-        // Floating expected landing tag
         const tagText = preview.isPuttLine
           ? `PUTT ~${preview.puttChancePct}%`
           : preview.treeWarning
@@ -677,7 +672,7 @@ export function HoleMap({
         const tw = ctx.measureText(tagText).width + 10;
         const tx = preview.expectedLanding.x - tw / 2;
         const ty = preview.expectedLanding.y - preview.spreadCrossFt - 18;
-        ctx.fillStyle = "rgba(15, 23, 42, 0.84)";
+        ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
         ctx.beginPath();
         ctx.roundRect(tx, ty, tw, 15, 4);
         ctx.fill();
@@ -692,7 +687,7 @@ export function HoleMap({
         ctx.fillText(tagText, preview.expectedLanding.x, ty + 10.5);
       }
 
-      // 10. Draggable Aim Handle (when not mid-throw)
+      // 10. Draggable Aim Handle
       if (!anim.active) {
         const handle = getAimHandleWorld();
         ctx.beginPath();
@@ -702,19 +697,17 @@ export function HoleMap({
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // Aim arrow head
         ctx.save();
         ctx.translate(handle.x, handle.y);
         ctx.rotate(aimAngleRad);
         ctx.beginPath();
         ctx.arc(0, 0, 12, 0, Math.PI * 2);
-        ctx.fillStyle = showFirstThrowHint ? "#facc15" : "rgba(15, 23, 42, 0.82)";
+        ctx.fillStyle = showFirstThrowHint ? "#facc15" : "rgba(15, 23, 42, 0.84)";
         ctx.fill();
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        // Forward chevron inside handle
         ctx.beginPath();
         ctx.moveTo(-3, -4);
         ctx.lineTo(4, 0);
@@ -725,7 +718,7 @@ export function HoleMap({
         ctx.restore();
       }
 
-      // 11. Active flight trail during animation
+      // 11. Active flight trail
       if (liveTrail.length > 1) {
         ctx.beginPath();
         ctx.moveTo(liveTrail[0].x, liveTrail[0].y);
@@ -788,13 +781,13 @@ export function HoleMap({
     shotHistory,
     obMarkers,
     reducedMotion,
+    safeCenterY,
     getAimHandleWorld,
     spawnBurst,
     onThrowAnimationComplete,
     showFirstThrowHint,
   ]);
 
-  // Pointer handlers: drag aim handle -> rotate aim; drag elsewhere -> pan map
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX - rect.left;
@@ -821,8 +814,7 @@ export function HoleMap({
 
     if (ptr.mode === "aim") {
       const worldPt = screenToWorld(sx, sy);
-      const nextAngle = Math.atan2(worldPt.y - discPos.y, worldPt.x - discPos.x);
-      onAimChange(nextAngle);
+      onAimChange(Math.atan2(worldPt.y - discPos.y, worldPt.x - discPos.x));
     } else if (ptr.mode === "pan") {
       const dx = sx - ptr.lastX;
       const dy = sy - ptr.lastY;
@@ -846,34 +838,27 @@ export function HoleMap({
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
     const cam = cameraRef.current;
-    cam.targetZoom = Math.max(0.62, Math.min(2.4, cam.targetZoom * factor));
-    setZoomDisplay(Math.round((cam.targetZoom / 1.1) * 100));
+    cam.targetZoom = Math.max(0.55, Math.min(2.4, cam.targetZoom * factor));
   };
 
   const adjustZoom = (mult: number) => {
     const cam = cameraRef.current;
-    cam.targetZoom = Math.max(0.62, Math.min(2.4, cam.targetZoom * mult));
-    setZoomDisplay(Math.round((cam.targetZoom / 1.1) * 100));
+    cam.targetZoom = Math.max(0.55, Math.min(2.4, cam.targetZoom * mult));
   };
 
   const recenterOnDisc = () => {
     const cam = cameraRef.current;
-    cam.targetCx = discPos.x * 0.72 + hole.basket.x * 0.28;
-    cam.targetCy = discPos.y * 0.72 + hole.basket.y * 0.28;
+    const isTee = currentSurface === "tee";
+    const discWeight = isTee ? 0.5 : 0.7;
+    cam.targetCx = discPos.x * discWeight + hole.basket.x * (1 - discWeight);
+    cam.targetCy = discPos.y * discWeight + hole.basket.y * (1 - discWeight);
     cam.targetZoom = fitZoomForHole(size.w, size.h);
-    setZoomDisplay(Math.round((cam.targetZoom / 1.1) * 100));
   };
-
-  const distToPin = Math.round(dist(discPos, hole.basket));
-  const activeWind = preview?.effectiveWind ?? wind;
-  const windModified =
-    activeWind.speedMph !== wind.speedMph || activeWind.directionDeg !== wind.directionDeg;
-  const surfaceMeta = SURFACE_BADGE[currentSurface];
 
   return (
     <div
       ref={containerRef}
-      className="relative flex-1 min-h-0 w-full overflow-hidden bg-emerald-950 select-none"
+      className="absolute inset-0 h-full w-full overflow-hidden bg-emerald-950 select-none"
     >
       <canvas
         ref={canvasRef}
@@ -882,68 +867,21 @@ export function HoleMap({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onWheel={handleWheel}
-        aria-label={`Top-down map of Hole ${hole.number} ${hole.name}. Drag the yellow aim handle to rotate throw direction, or drag the map to pan.`}
+        aria-label={`Full-screen top-down map of Hole ${hole.number} ${hole.name}. Drag the yellow aim handle to rotate throw direction, or drag the map to pan.`}
         className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
       />
 
-      {/* Top-left floating Wind Compass */}
+      {/* Right-side floating Zoom & Recenter Controls positioned clear of the docked bottom strip */}
       <div
-        className={`pointer-events-none absolute top-2.5 left-2.5 flex items-center gap-2 rounded-xl border px-2.5 py-1.5 shadow-md backdrop-blur-md transition ${
-          windModified
-            ? "border-cyan-300 bg-cyan-950/90 text-cyan-100"
-            : "border-white/15 bg-slate-950/75 text-white"
-        }`}
+        style={{ bottom: `${Math.max(210, bottomInsetPx + 14)}px` }}
+        className="pointer-events-auto absolute right-2.5 z-20 flex flex-col gap-1.5"
       >
-        <div className="relative flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-white/10">
-          <svg
-            viewBox="0 0 24 24"
-            className="h-4 w-4 transition-transform duration-200"
-            style={{ transform: `rotate(${activeWind.directionDeg + 90}deg)` }}
-            aria-hidden="true"
-          >
-            <path
-              d="M12 3l4.5 9h-3v9h-3v-9h-3L12 3z"
-              fill={windModified ? "#67e8f9" : "#fde047"}
-            />
-          </svg>
-        </div>
-        <div className="leading-tight">
-          <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-300">
-            <Wind className="h-3 w-3" />
-            Wind {windModified ? "(Mod)" : ""}
-          </div>
-          <div className="text-xs font-bold">
-            {activeWind.speedMph} mph {windLabel(activeWind.directionDeg)}
-          </div>
-        </div>
-      </div>
-
-      {/* Top-right floating Lie & Distance pill */}
-      <div className="pointer-events-none absolute top-2.5 right-2.5 flex flex-col items-end gap-1">
-        <div className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/75 px-2.5 py-1.5 text-xs font-bold text-white shadow-md backdrop-blur-md">
-          <span>{distToPin} ft to pin</span>
-          <span
-            className="rounded-md px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide"
-            style={{ backgroundColor: surfaceMeta.bg, color: surfaceMeta.color }}
-          >
-            {surfaceMeta.label}
-          </span>
-        </div>
-        {showFirstThrowHint && (
-          <div className="rounded-lg border border-amber-300/60 bg-amber-950/90 px-2.5 py-1 text-[11px] font-medium text-amber-100 shadow-md">
-            Drag the yellow aim handle or tap Throw
-          </div>
-        )}
-      </div>
-
-      {/* Bottom-right Map Zoom & Recenter Controls */}
-      <div className="absolute right-2.5 bottom-2.5 flex flex-col gap-1.5">
         <button
           type="button"
           onClick={() => adjustZoom(1.22)}
           aria-label="Zoom in map"
-          title={`Zoom in (${zoomDisplay}%)`}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/80 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+          title="Zoom in"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
         >
           <Plus className="h-4 w-4" />
         </button>
@@ -951,8 +889,8 @@ export function HoleMap({
           type="button"
           onClick={() => adjustZoom(0.82)}
           aria-label="Zoom out map"
-          title={`Zoom out (${zoomDisplay}%)`}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/80 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+          title="Zoom out"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
         >
           <Minus className="h-4 w-4" />
         </button>
@@ -961,7 +899,7 @@ export function HoleMap({
           onClick={recenterOnDisc}
           aria-label="Center map on disc"
           title="Center on disc"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/80 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
         >
           <Crosshair className="h-4 w-4" />
         </button>

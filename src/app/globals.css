@@ -34,6 +34,40 @@ body {
   animation: notice-in 200ms ease-out;
 }
 
+/* Narrow-screen overlapping physical card fan (fits 5 cards comfortably inside 360px+) */
+@media (max-width: 639px) {
+  .disc-fan-strip {
+    justify-content: center;
+  }
+
+  .disc-fan-card {
+    width: 92px;
+    margin-left: -24px;
+    transform: rotate(var(--fan-angle, 0deg));
+    transform-origin: bottom center;
+  }
+
+  .disc-fan-card:first-child {
+    margin-left: 0;
+  }
+
+  .disc-fan-card[data-selected="true"],
+  .disc-fan-card:focus-within {
+    transform: translateY(-14px) scale(1.12) rotate(0deg);
+    z-index: 35;
+  }
+}
+
+/* Compact landscape phone ergonomics so map stays generous and controls stay pinned */
+@media (max-height: 520px) {
+  .disc-fan-card {
+    width: 104px;
+  }
+  .disc-fan-card svg.h-9 {
+    height: 1.5rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -42,5 +76,14 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .disc-fan-card {
+    transform: none !important;
+  }
+
+  .disc-fan-card[data-selected="true"],
+  .disc-fan-card:focus-within {
+    transform: translateY(-10px) !important;
   }
 }
