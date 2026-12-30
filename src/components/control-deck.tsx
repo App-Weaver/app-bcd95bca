@@ -26,7 +26,11 @@ type ControlDeckProps = {
   onClearCaddy: () => void;
 };
 
-const FAN_ANGLES = [-5, -2.5, 0, 2.5, 5];
+function computeFanAngle(index: number, total: number): number {
+  if (total <= 1) return 0;
+  const norm = (index / (total - 1)) * 2 - 1; // -1 .. +1
+  return Number((norm * 6.5).toFixed(1));
+}
 
 export function ControlDeck({
   hand,
@@ -50,6 +54,7 @@ export function ControlDeck({
   const [tooltipItem, setTooltipItem] = useState<{ title: string; body: string } | null>(null);
   const cardButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
+  const totalCards = hand.length + effectHand.length;
   const compassDeg = radToCompassDeg(aimAngleRad);
 
   const expectedLabel = preview
@@ -68,28 +73,29 @@ export function ControlDeck({
     setTooltipItem({ title, body });
   }, []);
 
-  // Arrow-key navigation between cards when focus is inside the card hand
+  // Arrow-key navigation across all disc + effect cards in the unified TCG hand
   const handleCardKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+      if (totalCards <= 1) return;
       if (e.key === "ArrowRight") {
         e.preventDefault();
         e.stopPropagation();
-        const nextIdx = (index + 1) % hand.length;
+        const nextIdx = (index + 1) % totalCards;
         cardButtonRefs.current[nextIdx]?.focus();
       } else if (e.key === "ArrowLeft") {
         e.preventDefault();
         e.stopPropagation();
-        const prevIdx = (index - 1 + hand.length) % hand.length;
+        const prevIdx = (index - 1 + totalCards) % totalCards;
         cardButtonRefs.current[prevIdx]?.focus();
       }
     },
-    [hand.length],
+    [totalCards],
   );
 
   return (
     <section
-      aria-label="Floating shot controls and docked card hand"
-      className="pointer-events-none relative flex w-full flex-col justify-end bg-gradient-to-t from-slate-950/80 via-slate-950/30 to-transparent px-2 pt-5 pb-[max(0.45rem,env(safe-area-inset-bottom))] sm:px-3"
+      aria-label="Floating shot controls and docked TCG card hand"
+      className="pointer-events-none relative flex w-full flex-col justify-end bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent px-2 pt-5 pb-[max(0.45rem,env(safe-area-inset-bottom))] sm:px-3"
     >
       {/* Inline card tooltip or AI Caddy tip banner */}
       {(tooltipItem || caddyMessage) && (
@@ -126,8 +132,8 @@ export function ControlDeck({
         </div>
       )}
 
-      {/* Floating Aim Controls + Pinned Throw & Caddy Row (single row even on 375px mobile) */}
-      <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-1 px-0.5 sm:gap-1.5">
+      {/* Floating Aim Controls + Deck Counter + Pinned Throw & Caddy Row */}
+      <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-1 px-0.5 sm:gap-1.5">
         <div
           role="group"
           aria-label="Rotate throw aim"
@@ -185,6 +191,16 @@ export function ControlDeck({
           </button>
         </div>
 
+        <div
+          className="pointer-events-auto hidden shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/75 px-2.5 py-2 text-[11px] font-bold text-slate-200 backdrop-blur-md md:flex"
+          title="Remaining cards in deck and discard pile (reshuffles automatically)"
+        >
+          <Layers className="h-3.5 w-3.5 text-emerald-400" />
+          <span>Deck {deckCount}</span>
+          <span className="text-white/30">·</span>
+          <span>Disc {discardCount}</span>
+        </div>
+
         <div className="pointer-events-auto flex items-center gap-1 rounded-2xl border border-white/20 bg-slate-950/75 p-1 shadow-lg backdrop-blur-md sm:gap-1.5">
           <button
             type="button"
@@ -210,57 +226,21 @@ export function ControlDeck({
         </div>
       </div>
 
-      {/* Effect Card Faces Row + Deck Counter */}
-      <div className="mx-auto mt-1.5 flex w-full max-w-4xl items-center justify-between gap-2 px-0.5">
-        <div
-          role="group"
-          aria-label="Effect cards (optional, max 1 per throw)"
-          className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto py-0.5"
-        >
-          {effectHand.length === 0 ? (
-            <span className="rounded-lg bg-slate-950/60 px-2.5 py-1 text-[11px] font-medium text-slate-300 backdrop-blur-sm">
-              No effect cards left this hole
-            </span>
-          ) : (
-            effectHand.map((fx, idx) => (
-              <EffectCardFace
-                key={fx.id}
-                card={fx}
-                shortcut={["Q", "W", "E"][idx] ?? ""}
-                selected={selectedEffectId === fx.id}
-                disabled={disabled}
-                onSelect={onSelectEffect}
-                onShowInfo={handleShowInfo}
-              />
-            ))
-          )}
-        </div>
-
-        <div
-          className="pointer-events-auto hidden shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/75 px-2.5 py-1.5 text-[11px] font-bold text-slate-200 backdrop-blur-md sm:flex"
-          title="Remaining cards in deck and discard pile (reshuffles automatically)"
-        >
-          <Layers className="h-3.5 w-3.5 text-emerald-400" />
-          <span>Deck {deckCount}</span>
-          <span className="text-white/30">·</span>
-          <span>Disc {discardCount}</span>
-        </div>
-      </div>
-
-      {/* Permanently Docked 5-Card Physical Hand Strip (fanned on narrow screens) */}
+      {/* Unified Permanently Docked TCG Hand (5 Disc+Throw Cards + Effect Cards in one fanned hand) */}
       <div
         role="group"
-        aria-label="Disc and throw card hand (use Left and Right arrow keys to browse cards)"
-        className="disc-fan-strip pointer-events-auto mx-auto mt-2 flex w-full max-w-4xl items-end justify-center px-1 pt-2 sm:gap-2"
+        aria-label="Player card hand: disc+throw cards and effect cards (use Left and Right arrow keys to browse cards)"
+        className="tcg-hand-strip pointer-events-auto mx-auto mt-6 flex w-full max-w-5xl items-end justify-center px-1 pt-2"
       >
         {hand.map((card, idx) => (
           <DiscCardFace
             key={card.id}
             card={card}
-            index={idx}
+            handIndex={idx}
+            shortcutLabel={String(idx + 1)}
             selected={selectedDiscId === card.id}
             disabled={disabled}
-            fanAngleDeg={FAN_ANGLES[idx] ?? 0}
+            fanAngleDeg={computeFanAngle(idx, totalCards)}
             onSelect={onSelectDisc}
             onShowInfo={handleShowInfo}
             onCardKeyDown={handleCardKeyDown}
@@ -269,6 +249,27 @@ export function ControlDeck({
             }}
           />
         ))}
+
+        {effectHand.map((fx, fxIdx) => {
+          const unifiedIdx = hand.length + fxIdx;
+          return (
+            <EffectCardFace
+              key={fx.id}
+              card={fx}
+              handIndex={unifiedIdx}
+              shortcutLabel={["Q", "W", "E"][fxIdx] ?? "FX"}
+              selected={selectedEffectId === fx.id}
+              disabled={disabled}
+              fanAngleDeg={computeFanAngle(unifiedIdx, totalCards)}
+              onSelect={onSelectEffect}
+              onShowInfo={handleShowInfo}
+              onCardKeyDown={handleCardKeyDown}
+              buttonRef={(el) => {
+                cardButtonRefs.current[unifiedIdx] = el;
+              }}
+            />
+          );
+        })}
       </div>
     </section>
   );
