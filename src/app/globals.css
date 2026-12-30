@@ -19,6 +19,15 @@ body {
   color: var(--foreground);
 }
 
+/* Prevent text selection and native mobile callout menus when holding down on cards */
+.card-no-select,
+.card-no-select * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 /* Distinct chamfered silhouette so Effect cards are unmistakably different from Disc+Throw cards by shape */
 .card-effect-shape {
   clip-path: polygon(

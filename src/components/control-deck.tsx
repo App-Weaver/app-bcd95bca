@@ -44,6 +44,8 @@ type ControlDeckProps = {
 // Gentle fan-arc geometry for 5 cards on phones
 const PHONE_FAN_ROTATIONS = [-10, -5, 0, 5, 10];
 const PHONE_FAN_Y_OFFSETS = [14, 4, 0, 4, 14];
+// Hold duration before showing the enlarged readable card on phones (quick tap selects without popup)
+const HOLD_INSPECT_MS = 220;
 
 function getCardAriaLabel(card: HandCard, idx: number, isSelected: boolean, isArmed: boolean): string {
   if (card.cardType === "effect") {
@@ -79,7 +81,18 @@ export function ControlDeck({
 
   const phoneCardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const desktopCardRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const isSlidingFanRef = useRef(false);
+  const isPointerDownOnFanRef = useRef(false);
+  const isHoldInspectingRef = useRef(false);
+  const suppressNextClickRef = useRef(false);
+  const holdStartCardIdRef = useRef<string | null>(null);
+  const holdTimerRef = useRef<number | null>(null);
+
+  const clearHoldTimer = useCallback(() => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  }, []);
 
   const selectedDisc: DiscThrowCard | null =
     (hand.find((c) => c.id === selectedDiscId && c.cardType === "disc") as DiscThrowCard | undefined) ?? null;
@@ -123,58 +136,89 @@ export function ControlDeck({
     [disabled, selectedDiscId, onSelectDisc, onSelectEffect],
   );
 
-  // Phone fan tap: first touch rises & enlarges the card (and previews disc immediately);
-  // tapping the already-risen card or pressing Done tucks the fan away for aiming.
+  // Quick tap/click on a phone fan card selects/deselects directly without showing the details popup.
+  // Holding down (>= HOLD_INSPECT_MS) shows the enlarged card details until released.
+  const handlePhoneCardPointerDown = useCallback(
+    (card: HandCard) => {
+      if (disabled) return;
+      clearHoldTimer();
+      isPointerDownOnFanRef.current = true;
+      isHoldInspectingRef.current = false;
+      suppressNextClickRef.current = false;
+      holdStartCardIdRef.current = card.id;
+
+      holdTimerRef.current = window.setTimeout(() => {
+        holdTimerRef.current = null;
+        if (!isPointerDownOnFanRef.current) return;
+        isHoldInspectingRef.current = true;
+        setInspectedCardId(card.id);
+      }, HOLD_INSPECT_MS);
+    },
+    [disabled, clearHoldTimer],
+  );
+
+  const endPhoneHold = useCallback(() => {
+    clearHoldTimer();
+    isPointerDownOnFanRef.current = false;
+    holdStartCardIdRef.current = null;
+    if (isHoldInspectingRef.current) {
+      isHoldInspectingRef.current = false;
+      suppressNextClickRef.current = true;
+      setInspectedCardId(null);
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 120);
+    }
+  }, [clearHoldTimer]);
+
+  // Global pointerup/pointercancel ensures hold preview closes even if finger releases off-card
+  useEffect(() => {
+    window.addEventListener("pointerup", endPhoneHold);
+    window.addEventListener("pointercancel", endPhoneHold);
+    return () => {
+      clearHoldTimer();
+      window.removeEventListener("pointerup", endPhoneHold);
+      window.removeEventListener("pointercancel", endPhoneHold);
+    };
+  }, [endPhoneHold, clearHoldTimer]);
+
   const handlePhoneFanCardClick = useCallback(
     (card: HandCard) => {
       if (disabled) return;
-      if (card.cardType === "disc") {
-        if (inspectedCardId === card.id) {
-          // Already reading this card -> tuck fan to aim cleanly on the map
-          setInspectedCardId(null);
-          setForceExpandHand(false);
-          if (selectedDiscId !== card.id) {
-            onSelectDisc(card.id);
-          }
-        } else {
-          // Rise & enlarge this card and immediately preview its flight on the map
-          setInspectedCardId(card.id);
-          setForceExpandHand(false);
-          if (selectedDiscId !== card.id) {
-            onSelectDisc(card.id);
-          }
-        }
-      } else {
-        if (inspectedCardId === card.id) {
-          onSelectEffect(card.id);
-          setInspectedCardId(null);
-        } else {
-          setInspectedCardId(card.id);
-          if (selectedEffectId !== card.id) {
-            onSelectEffect(card.id);
-          }
-        }
+      clearHoldTimer();
+      if (suppressNextClickRef.current) {
+        suppressNextClickRef.current = false;
+        return;
       }
+      setInspectedCardId(null);
+      handleActivateCard(card);
     },
-    [disabled, inspectedCardId, selectedDiscId, selectedEffectId, onSelectDisc, onSelectEffect],
+    [disabled, clearHoldTimer, handleActivateCard],
   );
 
-  // Smooth thumb slide across the phone fan arc to inspect & preview cards one-handed
+  // Smooth thumb slide across the phone fan arc while holding down to inspect neighboring cards
   const handlePhoneFanPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      if (!isSlidingFanRef.current || disabled) return;
+      if (!isPointerDownOnFanRef.current || disabled) return;
       const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
       const cardEl = hit?.closest("[data-fan-card-id]") as HTMLElement | null;
       const cardId = cardEl?.dataset.fanCardId;
-      if (!cardId || cardId === inspectedCardId) return;
+      if (!cardId) return;
       const card = hand.find((c) => c.id === cardId);
       if (!card) return;
-      setInspectedCardId(card.id);
-      if (card.cardType === "disc" && selectedDiscId !== card.id) {
-        onSelectDisc(card.id);
+
+      if (isHoldInspectingRef.current) {
+        if (cardId !== inspectedCardId) {
+          setInspectedCardId(card.id);
+        }
+      } else if (holdStartCardIdRef.current && cardId !== holdStartCardIdRef.current) {
+        // User slid onto a neighboring card -> switch straight into hold-to-inspect mode
+        clearHoldTimer();
+        isHoldInspectingRef.current = true;
+        setInspectedCardId(card.id);
       }
     },
-    [disabled, hand, inspectedCardId, selectedDiscId, onSelectDisc],
+    [disabled, hand, inspectedCardId, clearHoldTimer],
   );
 
   const handleAimButton = useCallback(
@@ -273,9 +317,9 @@ export function ControlDeck({
         </div>
       )}
 
-      {/* PHONE ONLY: Risen Full-Size Readable Card above the fan arc when touching/inspecting a card */}
+      {/* PHONE ONLY: Risen Full-Size Readable Card while holding down on a card in the fan */}
       {inspectedCard && (
-        <div className="pointer-events-auto mx-auto mb-2 flex w-full max-w-[260px] flex-col items-center md:hidden">
+        <div className="pointer-events-none card-no-select mx-auto mb-2 flex w-full max-w-[260px] flex-col items-center select-none md:hidden">
           <div
             role="region"
             aria-label={`Inspecting ${inspectedCard.cardType === "disc" ? inspectedCard.shortName : inspectedCard.name}`}
@@ -295,63 +339,8 @@ export function ControlDeck({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-b-2xl bg-slate-950/95 p-1.5">
-              {inspectedCard.cardType === "disc" ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (selectedDiscId !== inspectedCard.id) {
-                        onSelectDisc(inspectedCard.id);
-                      }
-                      setInspectedCardId(null);
-                      setForceExpandHand(false);
-                    }}
-                    className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-xs font-black text-slate-950 transition active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
-                  >
-                    <Target className="h-3.5 w-3.5" aria-hidden="true" />
-                    Aim This Disc
-                  </button>
-                  {selectedDiscId === inspectedCard.id && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectDisc(inspectedCard.id);
-                        setInspectedCardId(null);
-                      }}
-                      className="flex min-h-[40px] items-center justify-center rounded-xl border border-white/20 bg-slate-800 px-2.5 text-xs font-bold text-slate-200 transition active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
-                    >
-                      Deselect
-                    </button>
-                  )}
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectEffect(inspectedCard.id);
-                      setInspectedCardId(null);
-                    }}
-                    className={`flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-black transition active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
-                      selectedEffectId === inspectedCard.id
-                        ? "border border-rose-300/60 bg-rose-950 text-rose-100"
-                        : "bg-amber-400 text-slate-950"
-                    }`}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    {selectedEffectId === inspectedCard.id ? "Drop Effect" : "Arm Effect"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setInspectedCardId(null)}
-                    aria-label="Close card preview"
-                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-800 text-slate-200 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </>
-              )}
+            <div className="rounded-b-2xl bg-slate-950/95 px-3 py-1.5 text-center text-[11px] font-bold text-slate-300">
+              Release to close · Tap card to pick
             </div>
           </div>
         </div>
@@ -548,21 +537,15 @@ export function ControlDeck({
           </button>
         </div>
 
-        {/* PHONE FAN-ARC PICKER (< md): anchored to bottom edge, resting cards show icon + short names only */}
+        {/* PHONE FAN-ARC PICKER (< md): tap to pick, hold down to read enlarged card details */}
         <div
           role="group"
-          aria-label="5-card fan hand: touch or tap a card to enlarge and read, arrow keys to browse, Enter or Space to pick"
-          onPointerDown={() => {
-            isSlidingFanRef.current = true;
-          }}
+          aria-label="5-card fan hand: tap a card to select, hold down to inspect details, arrow keys to browse, Enter or Space to pick"
           onPointerMove={handlePhoneFanPointerMove}
-          onPointerUp={() => {
-            isSlidingFanRef.current = false;
-          }}
-          onPointerCancel={() => {
-            isSlidingFanRef.current = false;
-          }}
-          className={`relative flex w-full items-end justify-center overflow-visible pt-1 transition-all duration-200 ease-out md:hidden ${
+          onPointerUp={endPhoneHold}
+          onPointerCancel={endPhoneHold}
+          onContextMenu={(e) => e.preventDefault()}
+          className={`card-no-select relative flex w-full touch-none items-end justify-center overflow-visible pt-1 select-none transition-all duration-200 ease-out md:hidden ${
             isHandCompacted ? "h-[60px]" : "h-[118px]"
           }`}
         >
@@ -581,8 +564,11 @@ export function ControlDeck({
                     phoneCardRefs.current[idx] = el;
                   }}
                   type="button"
+                  draggable={false}
                   data-fan-card-id={card.id}
+                  onPointerDown={() => handlePhoneCardPointerDown(card)}
                   onClick={() => handlePhoneFanCardClick(card)}
+                  onContextMenu={(e) => e.preventDefault()}
                   onKeyDown={(e) => handleCardKeyDown(e, idx, "phone")}
                   disabled={disabled}
                   aria-pressed={isSelected || isArmed}
@@ -591,7 +577,7 @@ export function ControlDeck({
                     transform: `translateY(${isInspected ? -8 : yOff}px) rotate(${rot}deg)`,
                     zIndex: isInspected ? 30 : isSelected || isArmed ? 20 : 10 + idx,
                   }}
-                  className={`relative -mx-1.5 h-[106px] w-[76px] shrink-0 transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
+                  className={`card-no-select relative -mx-1.5 h-[106px] w-[76px] shrink-0 select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
                     card.cardType === "effect" ? "card-effect-shape" : "rounded-xl"
                   } ${
                     isSelected || isArmed
@@ -612,7 +598,8 @@ export function ControlDeck({
         <div
           role="group"
           aria-label="5-card docked hand: press Left and Right arrow keys to browse cards, Enter or Space to select"
-          className={`hidden w-full overflow-hidden transition-all duration-200 ease-out md:block ${
+          onContextMenu={(e) => e.preventDefault()}
+          className={`card-no-select hidden w-full overflow-hidden select-none transition-all duration-200 ease-out md:block ${
             isHandCompacted ? "h-[92px]" : "h-[212px]"
           }`}
         >
@@ -628,12 +615,14 @@ export function ControlDeck({
                     desktopCardRefs.current[idx] = el;
                   }}
                   type="button"
+                  draggable={false}
                   onClick={() => handleActivateCard(card)}
+                  onContextMenu={(e) => e.preventDefault()}
                   onKeyDown={(e) => handleCardKeyDown(e, idx, "desktop")}
                   disabled={disabled}
                   aria-pressed={isSelected || isArmed}
                   aria-label={getCardAriaLabel(card, idx, isSelected, isArmed)}
-                  className={`group relative h-[204px] w-full text-left transition duration-150 ease-out active:scale-[0.98] disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 focus-visible:outline-none ${
+                  className={`card-no-select group relative h-[204px] w-full text-left select-none transition duration-150 ease-out active:scale-[0.98] disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 focus-visible:outline-none ${
                     card.cardType === "effect" ? "card-effect-shape" : "rounded-2xl"
                   } ${
                     isSelected
