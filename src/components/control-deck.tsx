@@ -2,10 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Layers,
   Sparkles,
   Target,
@@ -76,8 +74,6 @@ export function ControlDeck({
 }: ControlDeckProps) {
   // Phone picker: which card is currently risen into the full-size readable card above the fan
   const [inspectedCardId, setInspectedCardId] = useState<string | null>(null);
-  // Allow user to temporarily expand the compacted hand while a disc is selected
-  const [forceExpandHand, setForceExpandHand] = useState(false);
 
   const phoneCardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const desktopCardRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -104,9 +100,6 @@ export function ControlDeck({
   const selectedEffectAccent = selectedEffect ? getEffectAccent(selectedEffect.kind) : null;
   const compassDeg = radToCompassDeg(aimAngleRad);
 
-  // When a disc is selected (and user isn't actively inspecting/expanding), compact the hand so map stays wide open while aiming
-  const isHandCompacted = Boolean(selectedDisc) && !forceExpandHand && !inspectedCard;
-
   const expectedLabel = preview
     ? preview.isPuttLine
       ? `Putt ${preview.puttChancePct}%`
@@ -125,7 +118,6 @@ export function ControlDeck({
       if (card.cardType === "disc") {
         const isAlreadySelected = selectedDiscId === card.id;
         onSelectDisc(card.id);
-        setForceExpandHand(false);
         if (isAlreadySelected) {
           setInspectedCardId(null);
         }
@@ -224,7 +216,6 @@ export function ControlDeck({
   const handleAimButton = useCallback(
     (deltaDeg: number) => {
       setInspectedCardId(null);
-      setForceExpandHand(false);
       onRotateAim(deltaDeg);
     },
     [onRotateAim],
@@ -240,7 +231,6 @@ export function ControlDeck({
     if (selectedDiscId) {
       onSelectDisc(selectedDiscId);
       setInspectedCardId(null);
-      setForceExpandHand(false);
     }
   }, [selectedDiscId, onSelectDisc]);
 
@@ -251,9 +241,6 @@ export function ControlDeck({
       if (inspectedCardId) {
         e.preventDefault();
         setInspectedCardId(null);
-      } else if (forceExpandHand) {
-        e.preventDefault();
-        setForceExpandHand(false);
       } else if (selectedDiscId) {
         e.preventDefault();
         onSelectDisc(selectedDiscId);
@@ -261,7 +248,7 @@ export function ControlDeck({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [inspectedCardId, forceExpandHand, selectedDiscId, onSelectDisc]);
+  }, [inspectedCardId, selectedDiscId, onSelectDisc]);
 
   // Arrow-key navigation card-to-card along the fan or desktop dock
   const handleCardKeyDown = useCallback(
@@ -418,31 +405,6 @@ export function ControlDeck({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            {/* Compact/Expand hand toggle when a disc is selected */}
-            {selectedDisc && (
-              <button
-                type="button"
-                onClick={() => {
-                  setInspectedCardId(null);
-                  setForceExpandHand((v) => !v);
-                }}
-                aria-expanded={!isHandCompacted}
-                className="flex min-h-[40px] items-center gap-1 rounded-xl border border-white/20 bg-slate-900/92 px-2.5 text-xs font-extrabold text-emerald-100 transition hover:bg-slate-800 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
-              >
-                {isHandCompacted ? (
-                  <>
-                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Cards</span>
-                  </>
-                ) : (
-                  <>
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Hide</span>
-                  </>
-                )}
-              </button>
-            )}
-
             <div
               className="hidden min-h-[40px] items-center gap-1 rounded-xl border border-white/15 bg-slate-900/90 px-2.5 text-xs font-bold text-slate-300 sm:flex"
               title="Shared deck / discard pile (reshuffles automatically)"
@@ -501,7 +463,6 @@ export function ControlDeck({
             type="button"
             onClick={() => {
               setInspectedCardId(null);
-              setForceExpandHand(false);
               onThrow();
             }}
             disabled={disabled || !selectedDisc}
@@ -545,9 +506,7 @@ export function ControlDeck({
           onPointerUp={endPhoneHold}
           onPointerCancel={endPhoneHold}
           onContextMenu={(e) => e.preventDefault()}
-          className={`card-no-select relative flex w-full touch-none items-end justify-center overflow-visible pt-1 select-none transition-all duration-200 ease-out md:hidden ${
-            isHandCompacted ? "h-[60px]" : "h-[118px]"
-          }`}
+          className="card-no-select relative flex h-[118px] w-full touch-none items-end justify-center overflow-visible pt-1 select-none md:hidden"
         >
           <div className="flex w-full items-end justify-center px-1">
             {hand.map((card, idx) => {
@@ -555,7 +514,7 @@ export function ControlDeck({
               const isArmed = card.cardType === "effect" && selectedEffectId === card.id;
               const isInspected = inspectedCardId === card.id;
               const rot = PHONE_FAN_ROTATIONS[idx] ?? 0;
-              const yOff = isHandCompacted ? 34 : PHONE_FAN_Y_OFFSETS[idx] ?? 0;
+              const yOff = PHONE_FAN_Y_OFFSETS[idx] ?? 0;
 
               return (
                 <button
@@ -594,14 +553,12 @@ export function ControlDeck({
           </div>
         </div>
 
-        {/* DESKTOP DOCKED ROW (>= md): large full-face cards at rest with no arc; slides partly down while aiming */}
+        {/* DESKTOP DOCKED ROW (>= md): large full-face cards at rest with no arc */}
         <div
           role="group"
           aria-label="5-card docked hand: press Left and Right arrow keys to browse cards, Enter or Space to select"
           onContextMenu={(e) => e.preventDefault()}
-          className={`card-no-select hidden w-full overflow-hidden select-none transition-all duration-200 ease-out md:block ${
-            isHandCompacted ? "h-[92px]" : "h-[212px]"
-          }`}
+          className="card-no-select hidden h-[212px] w-full overflow-hidden select-none md:block"
         >
           <div className="grid w-full grid-cols-5 gap-2.5 pt-1">
             {hand.map((card, idx) => {

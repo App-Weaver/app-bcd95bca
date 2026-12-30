@@ -38,6 +38,8 @@ type HoleMapProps = {
   showFirstThrowHint?: boolean;
 };
 
+const ZOOM_IN_NOTCH = 1.22;
+
 const SURFACE_BADGE: Record<SurfaceKind, { label: string; color: string; bg: string }> = {
   tee: { label: "TEE", color: "#166534", bg: "#dcfce7" },
   fairway: { label: "FAIRWAY", color: "#15803d", bg: "#dcfce7" },
@@ -91,8 +93,8 @@ export function HoleMap({
     cy: hole.tee.y - 80,
     targetCx: hole.tee.x,
     targetCy: hole.tee.y - 80,
-    zoom: 1.0,
-    targetZoom: 1.0,
+    zoom: ZOOM_IN_NOTCH,
+    targetZoom: ZOOM_IN_NOTCH,
   });
 
   const [size, setSize] = useState({ w: 800, h: 640 });
@@ -130,14 +132,14 @@ export function HoleMap({
     [topInsetPx, bottomInsetPx],
   );
 
-  // Default zoom fits the hole cleanly inside the unobstructed safe region so full throws are visible
+  // Default zoom renders one zoom notch larger than full-hole fit for crisp detail while staying navigable
   const fitZoomForHole = useCallback(
     (w: number, h: number) => {
       const safeW = Math.max(200, w - 48);
       const safeH = Math.max(180, h - topInsetPx - bottomInsetPx - 28);
       const fitW = safeW / Math.max(200, hole.width + 32);
       const fitH = safeH / Math.max(240, hole.height + 36);
-      return Math.max(0.5, Math.min(1.45, Math.min(fitW, fitH)));
+      return Math.max(0.5, Math.min(1.85, Math.min(fitW, fitH) * ZOOM_IN_NOTCH));
     },
     [hole.width, hole.height, topInsetPx, bottomInsetPx],
   );
@@ -202,9 +204,9 @@ export function HoleMap({
 
         const spanX = Math.max(140, maxX - minX);
         const spanY = Math.max(160, maxY - minY);
-        const throwZoom = Math.min(safeW / spanX, safeH / spanY);
-        // Never zoom in closer than a comfortable overview; zoom out as needed so the entire throw fits
-        const targetZoom = Math.max(0.45, Math.min(Math.max(holeZoom, 1.05), throwZoom));
+        const throwZoom = Math.min(safeW / spanX, safeH / spanY) * ZOOM_IN_NOTCH;
+        // Frame the throw one zoom notch larger by default while keeping comfortable overview bounds
+        const targetZoom = Math.max(0.55, Math.min(Math.max(holeZoom, 1.05 * ZOOM_IN_NOTCH), throwZoom));
         const desiredCx = (minX + maxX) / 2;
         const desiredCy = (minY + maxY) / 2;
         const clamped = clampCamera(desiredCx, desiredCy, targetZoom, w);
@@ -958,7 +960,7 @@ export function HoleMap({
       >
         <button
           type="button"
-          onClick={() => adjustZoom(1.22)}
+          onClick={() => adjustZoom(ZOOM_IN_NOTCH)}
           aria-label="Zoom in map"
           title="Zoom in"
           className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
