@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { Check, Info, Sparkles, X } from "lucide-react";
+import { Check, Info } from "lucide-react";
 import { DISC_LABELS, getEffectAccent, THROW_LABELS } from "@/lib/game/cards";
 import type { DiscThrowCard, DiscType, EffectCard, EffectKind, ThrowType } from "@/lib/game/types";
 
@@ -319,8 +319,9 @@ export type DiscCardTabProps = {
 };
 
 /**
- * Compact resting card tab for the 5-slot docked hand strip.
- * Fits 5 equally sized tabs with zero horizontal scrolling on every viewport width.
+ * Enlarged full-info card slot for the 5-card docked hand strip.
+ * Displays title, disc + throw type, static flight diagram, power/accuracy values + meters,
+ * flight shape, and rule info trigger directly on the card with no popup needed.
  */
 export const DiscCardTab = memo(function DiscCardTab({
   card,
@@ -350,86 +351,88 @@ export const DiscCardTab = memo(function DiscCardTab({
         aria-pressed={selected}
         aria-label={`Card ${shortcutLabel}: ${card.shortName}, ${discMeta.label}, ${throwMeta.label}. Power ${card.powerFt} feet, spread plus or minus ${card.variabilityFt} feet. ${shapeText}. ${card.canPutt ? "Can putt into chains." : ""}`}
         title={`${card.shortName} (${card.name}): ${card.tooltip}`}
-        className={`group flex min-h-[62px] w-full flex-col justify-between gap-1 rounded-xl border-2 px-1.5 py-1.5 text-left transition duration-150 ease-out active:scale-[0.97] disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 focus-visible:outline-none sm:min-h-[68px] sm:px-2 ${
+        className={`group flex h-[138px] w-full flex-col justify-between overflow-hidden rounded-xl border-2 text-left transition duration-150 ease-out active:scale-[0.97] disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 focus-visible:outline-none sm:h-[164px] ${
           selected
-            ? "border-emerald-400 bg-[#fdfcf8] shadow-[0_0_0_2px_rgba(252,211,77,0.9),0_8px_18px_rgba(6,78,59,0.55)]"
-            : "border-white/20 bg-slate-900/90 text-slate-100 hover:border-emerald-300/70 hover:bg-slate-800/95"
+            ? "border-emerald-400 bg-[#fdfcf8] text-slate-900 shadow-[0_0_0_2px_rgba(252,211,77,0.95),0_10px_24px_rgba(6,78,59,0.58)]"
+            : "border-stone-300/90 bg-[#fdfcf8]/95 text-slate-900 shadow-lg hover:border-emerald-400 hover:bg-[#fdfcf8]"
         }`}
       >
-        {/* Disc-type glyph + Throw-type glyph row */}
-        <div className="flex items-center justify-between gap-0.5 pr-4">
-          <span
-            className="flex min-w-0 items-center gap-0.5 text-[9px] font-black uppercase tracking-tight sm:text-[10px]"
-            style={{ color: selected ? discMeta.color : "#f8fafc" }}
-          >
-            <DiscShapeBadge type={card.discType} color={discMeta.color} className="h-3 w-3 shrink-0" />
-            <span className="truncate">{DISC_TINY_LABEL[card.discType]}</span>
-          </span>
-        </div>
-
+        {/* Card Title Header */}
         <div
-          className={`flex items-center justify-between gap-0.5 text-[9px] font-extrabold leading-none sm:text-[10px] ${
-            selected ? "text-slate-800" : "text-emerald-200"
-          }`}
+          className="flex shrink-0 items-center justify-between gap-0.5 px-1.5 py-1 pr-5 sm:px-2 sm:pr-6"
+          style={{ backgroundColor: discMeta.bg, borderBottom: `1px solid ${discMeta.border}` }}
         >
-          <span className="truncate">
-            <span aria-hidden="true">{throwMeta.glyph}</span> {THROW_TINY_LABEL[card.throwType]}
+          <span className="truncate text-[9px] font-black leading-tight text-slate-900 sm:text-[11px]">
+            {card.shortName}
           </span>
-          {card.canPutt && (
-            <span
-              className={`shrink-0 rounded px-0.5 text-[7px] font-black uppercase ${
-                selected ? "bg-amber-100 text-amber-800" : "bg-amber-400/20 text-amber-200"
-              }`}
-            >
-              P
-            </span>
-          )}
         </div>
 
-        {/* Compact Power & Accuracy meters */}
-        <div className="flex flex-col gap-0.5">
-          <div className="flex items-center gap-1" aria-hidden="true">
-            <span
-              className={`w-3 shrink-0 text-[7px] font-black ${
-                selected ? "text-slate-500" : "text-slate-400"
-              }`}
-            >
-              P
-            </span>
-            <div
-              className={`h-1.5 flex-1 overflow-hidden rounded-full ${
-                selected ? "bg-stone-200" : "bg-white/15"
-              }`}
-            >
-              <div
-                className="h-full rounded-full"
-                style={{ width: `${powerPct}%`, backgroundColor: discMeta.color }}
-              />
+        {/* Body: Static Flight Diagram + Full Card Details */}
+        <div className="flex min-h-0 flex-1 flex-col justify-between gap-1 p-1 sm:p-1.5">
+          <FlightDiagram
+            throwType={card.throwType}
+            curveFt={card.curveFt}
+            rollFt={card.rollFt}
+            variabilityFt={card.variabilityFt}
+            canPutt={card.canPutt}
+            accentColor={discMeta.color}
+            className="min-h-0 w-full flex-1 rounded-md border border-emerald-900/20 bg-gradient-to-b from-emerald-900 to-emerald-950"
+          />
+
+          <div className="flex shrink-0 flex-col gap-0.5 rounded-md bg-stone-100/95 px-1 py-1 sm:px-1.5">
+            {/* Disc + Throw Type */}
+            <div className="flex items-center justify-between gap-0.5">
+              <span
+                className="flex min-w-0 items-center gap-0.5 text-[7px] font-black uppercase tracking-tight sm:text-[9px]"
+                style={{ color: discMeta.color }}
+              >
+                <DiscShapeBadge type={card.discType} color={discMeta.color} className="h-2.5 w-2.5 shrink-0 sm:h-3 sm:w-3" />
+                <span className="truncate sm:hidden">{DISC_TINY_LABEL[card.discType]}</span>
+                <span className="hidden truncate sm:inline">{discMeta.short}</span>
+              </span>
+              {card.canPutt && (
+                <span className="shrink-0 rounded bg-amber-100 px-1 py-px text-[7px] font-black uppercase text-amber-800 sm:text-[8px]">
+                  Putt
+                </span>
+              )}
             </div>
-          </div>
-          <div className="flex items-center gap-1" aria-hidden="true">
-            <span
-              className={`w-3 shrink-0 text-[7px] font-black ${
-                selected ? "text-slate-500" : "text-slate-400"
-              }`}
-            >
-              A
-            </span>
-            <div
-              className={`h-1.5 flex-1 overflow-hidden rounded-full ${
-                selected ? "bg-stone-200" : "bg-white/15"
-              }`}
-            >
-              <div
-                className="h-full rounded-full bg-emerald-400"
-                style={{ width: `${accPct}%` }}
-              />
+
+            <div className="flex items-center justify-between gap-0.5 text-[8px] font-bold leading-none text-slate-700 sm:text-[9px]">
+              <span className="truncate">
+                <span aria-hidden="true">{throwMeta.glyph} </span>
+                <span className="sm:hidden">{THROW_TINY_LABEL[card.throwType]}</span>
+                <span className="hidden sm:inline">{throwMeta.label}</span>
+              </span>
+              <span className="hidden shrink-0 truncate text-[8px] font-semibold text-emerald-800 md:inline">
+                {shapeText}
+              </span>
+            </div>
+
+            {/* Power & Accuracy Values + Meters */}
+            <div className="flex items-center justify-between text-[8px] font-black leading-none text-slate-900 sm:text-[10px]">
+              <span>{card.powerFt}ft</span>
+              <span className="text-slate-500">±{card.variabilityFt}</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1" aria-hidden="true">
+              <div className="h-1 overflow-hidden rounded-full bg-stone-200">
+                <div
+                  className="h-full rounded-full"
+                  style={{ width: `${powerPct}%`, backgroundColor: discMeta.color }}
+                />
+              </div>
+              <div className="h-1 overflow-hidden rounded-full bg-stone-200">
+                <div
+                  className="h-full rounded-full bg-emerald-500"
+                  style={{ width: `${accPct}%` }}
+                />
+              </div>
             </div>
           </div>
         </div>
       </button>
 
-      {/* Info tooltip button reachable even on unselected tabs */}
+      {/* Rule info tooltip button */}
       <button
         type="button"
         onClick={(e) => {
@@ -438,155 +441,10 @@ export const DiscCardTab = memo(function DiscCardTab({
         }}
         aria-label={`Read rules for ${card.shortName}`}
         title={`Rules: ${card.shortName}`}
-        className={`absolute top-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full transition focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
-          selected
-            ? "text-slate-500 hover:bg-black/5 hover:text-slate-900"
-            : "text-slate-300/80 hover:bg-white/10 hover:text-white"
-        }`}
+        className="absolute top-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full text-slate-500 transition hover:bg-black/5 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
       >
         <Info className="h-3 w-3" />
       </button>
-    </div>
-  );
-});
-
-export type ExpandedDiscCardPanelProps = {
-  card: DiscThrowCard;
-  attachedEffect: EffectCard | null;
-  onCollapse: () => void;
-  onDetachEffect: () => void;
-};
-
-/**
- * Single expanded, fully readable card panel anchored above the docked controls & strip.
- * Scrolls internally on short/landscape screens and respects safe-area insets.
- */
-export const ExpandedDiscCardPanel = memo(function ExpandedDiscCardPanel({
-  card,
-  attachedEffect,
-  onCollapse,
-  onDetachEffect,
-}: ExpandedDiscCardPanelProps) {
-  const discMeta = DISC_LABELS[card.discType];
-  const throwMeta = THROW_LABELS[card.throwType];
-  const shapeText = getShortShapeText(card);
-  const powerPct = getPowerMeterPct(card);
-  const accPct = getAccuracyMeterPct(card);
-  const fxAccent = attachedEffect ? getEffectAccent(attachedEffect.kind) : null;
-
-  return (
-    <div
-      role="region"
-      aria-label={`Expanded card details for ${card.shortName}`}
-      className="animate-panel-in pointer-events-auto mx-auto mb-2 w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border-2 border-emerald-400/90 bg-[#fdfcf8]/98 text-slate-900 shadow-[0_18px_42px_rgba(2,6,23,0.62)] backdrop-blur-md"
-      style={{ maxHeight: "min(46dvh, 320px)" }}
-    >
-      {/* Header ribbon */}
-      <div
-        className="flex items-center justify-between gap-2 px-3 py-2"
-        style={{ backgroundColor: discMeta.bg, borderBottom: `1px solid ${discMeta.border}` }}
-      >
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <DiscShapeBadge type={card.discType} color={discMeta.color} className="h-3.5 w-3.5 shrink-0" />
-            <h2 className="truncate text-sm font-black text-slate-900 sm:text-base">
-              {card.shortName}
-            </h2>
-            {card.canPutt && (
-              <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-black uppercase text-amber-800">
-                Can Putt
-              </span>
-            )}
-          </div>
-          <p className="text-[11px] font-bold text-slate-600">
-            {discMeta.label} ·{" "}
-            <span aria-hidden="true">{throwMeta.glyph} </span>
-            {throwMeta.label} ({shapeText})
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onCollapse}
-          aria-label="Collapse card panel"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-300/80 bg-white/85 text-slate-700 transition hover:bg-white hover:text-slate-950 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Body: flight diagram + full stats & rules */}
-      <div className="flex items-stretch gap-3 p-3">
-        <FlightDiagram
-          throwType={card.throwType}
-          curveFt={card.curveFt}
-          rollFt={card.rollFt}
-          variabilityFt={card.variabilityFt}
-          canPutt={card.canPutt}
-          accentColor={discMeta.color}
-          className="h-28 w-24 shrink-0 rounded-xl border border-emerald-900/20 bg-gradient-to-b from-emerald-900 to-emerald-950 sm:h-32 sm:w-28"
-        />
-
-        <div className="flex min-w-0 flex-1 flex-col justify-between gap-2">
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-lg bg-stone-100 px-2 py-1.5">
-              <div className="flex items-baseline justify-between gap-1 text-[10px] font-bold uppercase text-slate-500">
-                <span>Power</span>
-                <span className="text-xs font-black text-slate-900">{card.powerFt} ft</span>
-              </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
-                <div
-                  className="h-full rounded-full"
-                  style={{ width: `${powerPct}%`, backgroundColor: discMeta.color }}
-                />
-              </div>
-            </div>
-
-            <div className="rounded-lg bg-stone-100 px-2 py-1.5">
-              <div className="flex items-baseline justify-between gap-1 text-[10px] font-bold uppercase text-slate-500">
-                <span>Accuracy</span>
-                <span className="text-xs font-black text-slate-900">±{card.variabilityFt} ft</span>
-              </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
-                <div className="h-full rounded-full bg-emerald-500" style={{ width: `${accPct}%` }} />
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs leading-snug font-medium text-slate-700">{card.tooltip}</p>
-        </div>
-      </div>
-
-      {/* Attached Effect summary row */}
-      {attachedEffect && fxAccent && (
-        <div
-          className="mx-3 mb-3 flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2"
-          style={{ backgroundColor: fxAccent.bg, borderColor: fxAccent.border }}
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            <EffectIllustration kind={attachedEffect.kind} color={fxAccent.text} className="h-6 w-6 shrink-0" />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-black" style={{ color: fxAccent.text }}>
-                <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">Attached: {attachedEffect.name}</span>
-                <span className="rounded bg-white/80 px-1.5 py-px text-[10px] font-extrabold">
-                  {attachedEffect.shortTag}
-                </span>
-              </div>
-              <p className="truncate text-[11px] font-medium text-slate-700">{attachedEffect.tooltip}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onDetachEffect}
-            aria-label={`Remove attached effect ${attachedEffect.name}`}
-            className="flex h-7 shrink-0 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2 text-[11px] font-extrabold text-slate-700 transition hover:bg-slate-50 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
-          >
-            <X className="h-3 w-3" />
-            Remove
-          </button>
-        </div>
-      )}
     </div>
   );
 });

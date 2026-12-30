@@ -15,7 +15,6 @@ import {
   DiscCardTab,
   EffectDrawerCard,
   EffectIllustration,
-  ExpandedDiscCardPanel,
 } from "@/components/card-faces";
 import { getEffectAccent } from "@/lib/game/cards";
 import { radToCompassDeg } from "@/lib/game/physics";
@@ -100,12 +99,6 @@ export function ControlDeck({
     },
     [onSelectEffect],
   );
-
-  const handleCollapseCard = useCallback(() => {
-    if (selectedDiscId) {
-      onSelectDisc(selectedDiscId);
-    }
-  }, [selectedDiscId, onSelectDisc]);
 
   const handleDetachEffect = useCallback(() => {
     if (selectedEffectId) {
@@ -238,18 +231,8 @@ export function ControlDeck({
         </div>
       )}
 
-      {/* Single Expanded Card Reading Panel (shown when a disc tab is selected & drawer is closed) */}
-      {selectedDisc && !effectDrawerOpen && (
-        <ExpandedDiscCardPanel
-          card={selectedDisc}
-          attachedEffect={selectedEffect}
-          onCollapse={handleCollapseCard}
-          onDetachEffect={handleDetachEffect}
-        />
-      )}
-
       {/* Docked Controls Container (safe-area aware, always reachable at every width) */}
-      <div className="pointer-events-auto mx-auto flex w-full max-w-lg flex-col gap-1.5">
+      <div className="pointer-events-auto mx-auto flex w-full max-w-2xl flex-col gap-1.5">
         {/* Row 1: Effect Toggle Pill + Attached Removable Chip + Aim Readout & Caddy */}
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex min-w-0 flex-1 items-center gap-1.5">

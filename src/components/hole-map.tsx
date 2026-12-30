@@ -130,36 +130,16 @@ export function HoleMap({
     [topInsetPx, bottomInsetPx],
   );
 
-  // Compute horizontal span of the playable fairways so the fairway fills the screen width
-  const getFairwayBounds = useCallback(() => {
-    let minX = hole.width;
-    let maxX = 0;
-    for (const poly of hole.fairways) {
-      for (const p of poly) {
-        if (p.x < minX) minX = p.x;
-        if (p.x > maxX) maxX = p.x;
-      }
-    }
-    if (minX >= maxX) {
-      return { minX: 0, maxX: hole.width, spanX: hole.width, midX: hole.width / 2 };
-    }
-    return {
-      minX,
-      maxX,
-      spanX: maxX - minX,
-      midX: (minX + maxX) / 2,
-    };
-  }, [hole.fairways, hole.width]);
-
-  // Default zoom fills the screen width with the fairway corridor (user scrolls/pans vertically to see the whole hole)
+  // Default zoom fits the hole cleanly inside the unobstructed safe region so full throws are visible
   const fitZoomForHole = useCallback(
-    (w: number) => {
-      const { spanX } = getFairwayBounds();
-      const targetSpanX = Math.max(spanX * 1.15, hole.width * 0.56);
-      const widthZoom = w / Math.max(140, targetSpanX);
-      return Math.max(1.05, Math.min(3.2, widthZoom));
+    (w: number, h: number) => {
+      const safeW = Math.max(200, w - 48);
+      const safeH = Math.max(180, h - topInsetPx - bottomInsetPx - 28);
+      const fitW = safeW / Math.max(200, hole.width + 32);
+      const fitH = safeH / Math.max(240, hole.height + 36);
+      return Math.max(0.5, Math.min(1.45, Math.min(fitW, fitH)));
     },
-    [getFairwayBounds, hole.width],
+    [hole.width, hole.height, topInsetPx, bottomInsetPx],
   );
 
   // Clamp camera so the hole fills the screen cleanly while allowing full vertical scroll from tee to pin
@@ -190,19 +170,67 @@ export function HoleMap({
     return () => ro.disconnect();
   }, []);
 
-  // Auto-center camera on disc with forward look-ahead toward the basket inside the unobstructed safe region
+  const previewSignature = preview
+    ? `${Math.round(preview.spreadAlongFt)}:${Math.round(preview.spreadCrossFt)}:${preview.flightPoints.length}:${preview.rollPoints.length}:${preview.isPuttLine ? 1 : 0}:${Math.round(Math.hypot(preview.expectedLanding.x - discPos.x, preview.expectedLanding.y - discPos.y))}`
+    : "none";
+
+  const frameShotOrHole = useCallback(
+    (w: number, h: number, currentPreview: ShotPreview | null) => {
+      const safeW = Math.max(200, w - 56);
+      const safeH = Math.max(180, h - topInsetPx - bottomInsetPx - 32);
+      const holeZoom = fitZoomForHole(w, h);
+
+      if (currentPreview && currentPreview.flightPoints.length > 0) {
+        const pad = Math.max(36, Math.max(currentPreview.spreadAlongFt, currentPreview.spreadCrossFt) + 20);
+        let minX = discPos.x - 24;
+        let maxX = discPos.x + 24;
+        let minY = discPos.y - 24;
+        let maxY = discPos.y + 24;
+
+        for (const p of currentPreview.flightPoints) {
+          if (p.x - pad < minX) minX = p.x - pad;
+          if (p.x + pad > maxX) maxX = p.x + pad;
+          if (p.y - pad < minY) minY = p.y - pad;
+          if (p.y + pad > maxY) maxY = p.y + pad;
+        }
+        for (const p of currentPreview.rollPoints) {
+          if (p.x - pad < minX) minX = p.x - pad;
+          if (p.x + pad > maxX) maxX = p.x + pad;
+          if (p.y - pad < minY) minY = p.y - pad;
+          if (p.y + pad > maxY) maxY = p.y + pad;
+        }
+
+        const spanX = Math.max(140, maxX - minX);
+        const spanY = Math.max(160, maxY - minY);
+        const throwZoom = Math.min(safeW / spanX, safeH / spanY);
+        // Never zoom in closer than a comfortable overview; zoom out as needed so the entire throw fits
+        const targetZoom = Math.max(0.45, Math.min(Math.max(holeZoom, 1.05), throwZoom));
+        const desiredCx = (minX + maxX) / 2;
+        const desiredCy = (minY + maxY) / 2;
+        const clamped = clampCamera(desiredCx, desiredCy, targetZoom, w);
+        return { cx: clamped.cx, cy: clamped.cy, zoom: targetZoom };
+      }
+
+      const desiredCx = hole.width / 2;
+      const desiredCy = hole.height / 2;
+      const clamped = clampCamera(desiredCx, desiredCy, holeZoom, w);
+      return { cx: clamped.cx, cy: clamped.cy, zoom: holeZoom };
+    },
+    [discPos.x, discPos.y, fitZoomForHole, clampCamera, hole.width, hole.height, topInsetPx, bottomInsetPx],
+  );
+
+  // Auto-frame camera on the hole or the full throw when hole/disc/selected card changes
+  const previewRef = useRef<ShotPreview | null>(preview);
   useEffect(() => {
-    const baseZoom = fitZoomForHole(size.w);
+    previewRef.current = preview;
+  }, [preview]);
+
+  useEffect(() => {
     const cam = cameraRef.current;
-    const safeH = Math.max(160, size.h - topInsetPx - bottomInsetPx);
-    const lookAheadY = Math.min(90, (safeH * 0.24) / baseZoom);
-    const dirY = hole.basket.y <= discPos.y ? -1 : 1;
-    const desiredCx = discPos.x * 0.8 + getFairwayBounds().midX * 0.2;
-    const desiredCy = discPos.y + dirY * lookAheadY;
-    const clamped = clampCamera(desiredCx, desiredCy, baseZoom, size.w);
-    cam.targetCx = clamped.cx;
-    cam.targetCy = clamped.cy;
-    cam.targetZoom = baseZoom;
+    const framed = frameShotOrHole(size.w, size.h, previewRef.current);
+    cam.targetCx = framed.cx;
+    cam.targetCy = framed.cy;
+    cam.targetZoom = framed.zoom;
     if (reducedMotion) {
       cam.cx = cam.targetCx;
       cam.cy = cam.targetCy;
@@ -213,14 +241,10 @@ export function HoleMap({
     currentSurface,
     discPos.x,
     discPos.y,
-    hole.basket.y,
-    fitZoomForHole,
-    getFairwayBounds,
-    clampCamera,
+    previewSignature,
+    frameShotOrHole,
     size.w,
     size.h,
-    topInsetPx,
-    bottomInsetPx,
     reducedMotion,
   ]);
 
@@ -897,7 +921,7 @@ export function HoleMap({
 
   const adjustZoom = (mult: number) => {
     const cam = cameraRef.current;
-    cam.targetZoom = Math.max(0.65, Math.min(4.2, cam.targetZoom * mult));
+    cam.targetZoom = Math.max(0.45, Math.min(4.2, cam.targetZoom * mult));
     const next = clampCamera(cam.targetCx, cam.targetCy, cam.targetZoom, size.w);
     cam.targetCx = next.cx;
     cam.targetCy = next.cy;
@@ -905,16 +929,10 @@ export function HoleMap({
 
   const recenterOnDisc = () => {
     const cam = cameraRef.current;
-    const baseZoom = fitZoomForHole(size.w);
-    const safeH = Math.max(160, size.h - topInsetPx - bottomInsetPx);
-    const lookAheadY = Math.min(90, (safeH * 0.24) / baseZoom);
-    const dirY = hole.basket.y <= discPos.y ? -1 : 1;
-    const desiredCx = discPos.x * 0.8 + getFairwayBounds().midX * 0.2;
-    const desiredCy = discPos.y + dirY * lookAheadY;
-    const next = clampCamera(desiredCx, desiredCy, baseZoom, size.w);
-    cam.targetCx = next.cx;
-    cam.targetCy = next.cy;
-    cam.targetZoom = baseZoom;
+    const framed = frameShotOrHole(size.w, size.h, previewRef.current);
+    cam.targetCx = framed.cx;
+    cam.targetCy = framed.cy;
+    cam.targetZoom = framed.zoom;
   };
 
   return (

@@ -668,7 +668,7 @@ export function DiscardsGame() {
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const h = Math.round(entry.contentRect.height);
-        if (h > 60) setDockHeight(Math.min(196, h));
+        if (h > 60) setDockHeight(Math.min(285, h));
       }
     });
     ro.observe(el);
