@@ -83,7 +83,7 @@ export type StandardCourseId =
 
 export type CourseId = StandardCourseId | "daily-9";
 
-export type CourseDifficulty = "Beginner" | "Easy" | "Standard" | "Challenging";
+export type CourseDifficulty = "Beginner" | "Easy" | "Standard" | "Hard";
 
 export type CourseDefinition = {
   id: CourseId;

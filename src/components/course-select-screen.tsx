@@ -54,7 +54,7 @@ function DifficultyBadge({ difficulty }: { difficulty: CourseDifficulty }) {
     Beginner: "bg-[#A7B57E] text-[#1F352B]",
     Easy: "bg-[#7AA1AD] text-[#1F352B]",
     Standard: "bg-[#D8A24A] text-[#2B2A24]",
-    Challenging: "bg-[#C9683A] text-[#F4EFE1]",
+    Hard: "bg-[#B24C2B] text-[#F4EFE1]",
   };
   return (
     <span
@@ -377,13 +377,13 @@ export function CourseSelectScreen({
             />
           </section>
 
-          {/* Tier 2: Beginner & Easy Branching Path (2 courses open together) */}
-          <section aria-label="Beginner and easy branching courses">
-            <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#C8C794]">
-              <span>2. Beginner &amp; Easy — Choose Your Route (Unlocks Together)</span>
-              <span className="h-[2px] flex-1 bg-[#4E7454]" />
+          {/* Tier 2: Easy — Meadowbrook Park, Whispering Woods & Saltwind Bluffs */}
+          <section aria-label="Easy courses">
+            <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#7AA1AD]">
+              <span>2. Easy — Shoot Par on 2 of 3 to Unlock Standard</span>
+              <span className="h-[2px] flex-1 bg-[#4F7B8A]" />
             </div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <CourseCard
                 course={STANDARD_COURSES["meadowbrook-9"]}
                 meta={meta}
@@ -396,44 +396,28 @@ export function CourseSelectScreen({
                 isNewlyUnlocked={newlyUnlockedCourses.includes("whispering-woods-9")}
                 onSelect={onStartCourse}
               />
+              <CourseCard
+                course={STANDARD_COURSES["saltwind-bluffs-9"]}
+                meta={meta}
+                isNewlyUnlocked={newlyUnlockedCourses.includes("saltwind-bluffs-9")}
+                onSelect={onStartCourse}
+              />
             </div>
           </section>
 
-          {/* Tier 3: Easy Coastal */}
-          <section aria-label="Easy coastal course">
-            <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#7AA1AD]">
-              <span>3. Easy — Coastal Bluffs</span>
-              <span className="h-[2px] flex-1 bg-[#4F7B8A]" />
-            </div>
-            <CourseCard
-              course={STANDARD_COURSES["saltwind-bluffs-9"]}
-              meta={meta}
-              isNewlyUnlocked={newlyUnlockedCourses.includes("saltwind-bluffs-9")}
-              onSelect={onStartCourse}
-            />
-          </section>
-
-          {/* Tier 4: Standard Alpine */}
-          <section aria-label="Standard alpine course">
+          {/* Tier 3: Standard — Granite Peak, Redwood Canyon & Serpent River */}
+          <section aria-label="Standard courses">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#D8A24A]">
-              <span>4. Standard — Alpine Ridge</span>
+              <span>3. Standard — Shoot Par on 2 of 3 to Unlock Hard</span>
               <span className="h-[2px] flex-1 bg-[#C68E3F]" />
             </div>
-            <CourseCard
-              course={STANDARD_COURSES["granite-peak-9"]}
-              meta={meta}
-              isNewlyUnlocked={newlyUnlockedCourses.includes("granite-peak-9")}
-              onSelect={onStartCourse}
-            />
-          </section>
-
-          {/* Tier 5: Standard Long Courses */}
-          <section aria-label="Standard long courses">
-            <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#C9683A]">
-              <span>5. Standard — Long Curving Courses</span>
-              <span className="h-[2px] flex-1 bg-[#C9683A]/70" />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <CourseCard
+                course={STANDARD_COURSES["granite-peak-9"]}
+                meta={meta}
+                isNewlyUnlocked={newlyUnlockedCourses.includes("granite-peak-9")}
+                onSelect={onStartCourse}
+              />
               <CourseCard
                 course={STANDARD_COURSES["redwood-canyon-9"]}
                 meta={meta}
@@ -449,10 +433,10 @@ export function CourseSelectScreen({
             </div>
           </section>
 
-          {/* Tier 6: Challenging Hazard Courses — Mountain, Prairie & Snow (Unlock Together) */}
-          <section aria-label="Challenging hazard courses">
+          {/* Tier 4: Hard — Timberline Ridge, Windbreak Prairie & Glacier Hollow */}
+          <section aria-label="Hard hazard courses">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#F4EFE1]">
-              <span>6. Challenging — Mountain, Prairie &amp; Snow (Unlock Together)</span>
+              <span>4. Hard — Timberline Ridge, Windbreak Prairie &amp; Glacier Hollow</span>
               <span className="h-[2px] flex-1 bg-[#C9683A]" />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
