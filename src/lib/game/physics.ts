@@ -181,6 +181,22 @@ export function getEffectiveCurveFt(
   return curveFt;
 }
 
+function isSoftTouchNearBasket(
+  card: DiscThrowCard,
+  distToBasket: number,
+  angleDiff: number,
+  powerFt: number,
+  puttEngageDist: number,
+): boolean {
+  const isPutterOrCanPutt = card.canPutt || card.discType === "putter";
+  if (!isPutterOrCanPutt) return false;
+  const engageDist = card.discType === "putter" ? Math.max(puttEngageDist, card.powerFt) : puttEngageDist;
+  return (
+    distToBasket <= Math.min(engageDist, powerFt * 1.12) &&
+    angleDiff < getClosePuttAimToleranceRad(distToBasket)
+  );
+}
+
 function getClosePuttAimToleranceRad(distToBasket: number): number {
   if (distToBasket <= 25) return 0.9;
   if (distToBasket <= 45) return 0.55;
@@ -549,14 +565,17 @@ export function computeShotPreview(
   if (fromRough) powerFt *= 0.88;
   if (effect?.kind === "long_run_up") powerFt *= 1.1;
 
-  // If throwing a puttable card near the basket, match power gently to the pin distance
+  // If throwing any putter (putt or approach putter) near the basket, match power gently to the pin distance
   const distToBasket = dist(startPos, hole.basket);
   const angleToBasket = angleBetween(startPos, hole.basket);
   const angleDiff = Math.abs(Math.atan2(Math.sin(aimAngleRad - angleToBasket), Math.cos(aimAngleRad - angleToBasket)));
-  const aimedNearBasket =
-    card.canPutt &&
-    distToBasket <= Math.min(puttEngageDist, powerFt * 1.12) &&
-    angleDiff < getClosePuttAimToleranceRad(distToBasket);
+  const aimedNearBasket = isSoftTouchNearBasket(
+    card,
+    distToBasket,
+    angleDiff,
+    powerFt,
+    puttEngageDist,
+  );
   if (aimedNearBasket) {
     powerFt = Math.min(powerFt, Math.max(4, distToBasket));
   }
@@ -731,10 +750,13 @@ export function resolveThrow(
   const distToBasket = dist(startPos, hole.basket);
   const angleToBasket = angleBetween(startPos, hole.basket);
   const angleDiff = Math.abs(Math.atan2(Math.sin(aimAngleRad - angleToBasket), Math.cos(aimAngleRad - angleToBasket)));
-  const aimedNearBasket =
-    card.canPutt &&
-    distToBasket <= Math.min(puttEngageDist, powerFt * 1.12) &&
-    angleDiff < getClosePuttAimToleranceRad(distToBasket);
+  const aimedNearBasket = isSoftTouchNearBasket(
+    card,
+    distToBasket,
+    angleDiff,
+    powerFt,
+    puttEngageDist,
+  );
   if (aimedNearBasket) {
     powerFt = Math.min(powerFt, Math.max(4, distToBasket));
   }
