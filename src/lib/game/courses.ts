@@ -4,6 +4,7 @@ import {
   SALTWIND_BLUFFS_HOLES,
   WHISPERING_WOODS_HOLES,
 } from "./courses-extra";
+import { REDWOOD_CANYON_HOLES, SERPENT_RIVER_HOLES } from "./courses-master";
 import { createSeededRng, getLocalDateKey } from "./daily";
 import type {
   CourseDefinition,
@@ -469,6 +470,8 @@ export const STANDARD_COURSE_IDS: StandardCourseId[] = [
   "whispering-woods-9",
   "saltwind-bluffs-9",
   "granite-peak-9",
+  "redwood-canyon-9",
+  "serpent-river-9",
 ];
 
 export const ALL_COURSE_IDS: CourseId[] = [...STANDARD_COURSE_IDS, "daily-9"];
@@ -531,6 +534,26 @@ export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
     difficulty: "Pro",
     description: "Long par-4 and par-5 alpine gauntlets with twin water carries, narrow landing zones, and mountain gusts.",
     holes: GRANITE_PEAK_HOLES,
+  },
+  "redwood-canyon-9": {
+    id: "redwood-canyon-9",
+    name: "Redwood Canyon",
+    shortName: "Redwood Canyon",
+    subtitle: "Long Canyon · Par 37",
+    theme: "Long Canyon",
+    difficulty: "Pro",
+    description: "Long curving canyon par-4s and par-5s with sweeping S-bends and mid-fairway redwood obstacles.",
+    holes: REDWOOD_CANYON_HOLES,
+  },
+  "serpent-river-9": {
+    id: "serpent-river-9",
+    name: "Serpent River",
+    shortName: "Serpent River",
+    subtitle: "Master River · Par 38",
+    theme: "Master River",
+    difficulty: "Pro",
+    description: "Marathon winding river-valley fairways with dramatic curves, water crossings, and dense fairway guardians.",
+    holes: SERPENT_RIVER_HOLES,
   },
 };
 
@@ -643,18 +666,41 @@ export function getCourseUnlockStatus(
     };
   }
 
-  // granite-peak-9: unlocks once the player has shot par or better on any 2 of the 3 new courses
-  const newCoursesParMet = INTERMEDIATE_NEW_COURSES.filter((id) =>
-    hasMetParOnCourse(meta, id),
-  ).length;
+  if (courseId === "granite-peak-9") {
+    const newCoursesParMet = INTERMEDIATE_NEW_COURSES.filter((id) =>
+      hasMetParOnCourse(meta, id),
+    ).length;
+    return {
+      unlocked: persistedUnlocked || newCoursesParMet >= 2,
+      parMet,
+      bestVsPar,
+      bestStrokes,
+      requirementText:
+        "Shoot par or better (E) on any 2 of: Meadowbrook Park, Whispering Woods, Saltwind Bluffs",
+      progressText: `${Math.min(2, newCoursesParMet)}/2 completed`,
+    };
+  }
+
+  if (courseId === "redwood-canyon-9") {
+    const graniteParMet = hasMetParOnCourse(meta, "granite-peak-9");
+    return {
+      unlocked: persistedUnlocked || graniteParMet,
+      parMet,
+      bestVsPar,
+      bestStrokes,
+      requirementText: "Shoot par or better (E) on Granite Peak",
+    };
+  }
+
+  // serpent-river-9
+  const masterPrereqMet =
+    hasMetParOnCourse(meta, "granite-peak-9") || hasMetParOnCourse(meta, "redwood-canyon-9");
   return {
-    unlocked: persistedUnlocked || newCoursesParMet >= 2,
+    unlocked: persistedUnlocked || masterPrereqMet,
     parMet,
     bestVsPar,
     bestStrokes,
-    requirementText:
-      "Shoot par or better (E) on any 2 of: Meadowbrook Park, Whispering Woods, Saltwind Bluffs",
-    progressText: `${Math.min(2, newCoursesParMet)}/2 completed`,
+    requirementText: "Shoot par or better (E) on Granite Peak or Redwood Canyon",
   };
 }
 

@@ -523,25 +523,16 @@ function buildStaticTerrainCanvas(hole: HoleDefinition, theme: CourseMapTheme): 
     break;
   }
 
-  // Layer 6: Outer Vignette Frame — dark-pine silhouettes matched to the same scale as in-map trees
-  const avgTreeR =
-    hole.trees.length > 0
-      ? hole.trees.reduce((sum, t) => sum + t.canopyRadius, 0) / hole.trees.length
-      : 21;
-  const edgeStepX = Math.max(24, Math.round(avgTreeR * 1.45));
-  const edgeStepY = Math.max(26, Math.round(avgTreeR * 1.55));
-  for (let vx = Math.round(edgeStepX * 0.4); vx <= hole.width - Math.round(edgeStepX * 0.3); vx += edgeStepX) {
-    const topR = avgTreeR * (0.92 + ((vx * 7) % 5) * 0.04);
-    const botR = avgTreeR * (0.92 + ((vx * 11) % 5) * 0.04);
-    drawWpaPine(ctx, vx, 0, topR, theme.vignettePine, theme.vignettePine, false);
-    drawWpaPine(ctx, vx, hole.height, botR, theme.vignettePine, theme.vignettePine, false);
-  }
-  for (let vy = Math.round(edgeStepY * 0.6); vy <= hole.height - Math.round(edgeStepY * 0.6); vy += edgeStepY) {
-    const leftR = avgTreeR * (0.92 + ((vy * 13) % 5) * 0.04);
-    const rightR = avgTreeR * (0.92 + ((vy * 5) % 5) * 0.04);
-    drawWpaPine(ctx, -2, vy, leftR, theme.vignettePine, theme.vignettePine, false);
-    drawWpaPine(ctx, hole.width + 2, vy, rightR, theme.vignettePine, theme.vignettePine, false);
-  }
+  // Layer 6: Simple warm brown border framing the hole map
+  const borderWidth = 10;
+  ctx.save();
+  ctx.strokeStyle = "#6B4A30";
+  ctx.lineWidth = borderWidth;
+  ctx.strokeRect(borderWidth / 2, borderWidth / 2, hole.width - borderWidth, hole.height - borderWidth);
+  ctx.strokeStyle = WPA_SWATCHES.warmInk;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(borderWidth, borderWidth, hole.width - borderWidth * 2, hole.height - borderWidth * 2);
+  ctx.restore();
 
   return off;
 }

@@ -77,6 +77,10 @@ function CourseThemeIcon({ courseId }: { courseId: StandardCourseId }) {
       return <Waves className="h-4 w-4 text-[#4F7B8A]" aria-hidden="true" />;
     case "granite-peak-9":
       return <Mountain className="h-4 w-4 text-[#B24C2B]" aria-hidden="true" />;
+    case "redwood-canyon-9":
+      return <Trees className="h-4 w-4 text-[#C9683A]" aria-hidden="true" />;
+    case "serpent-river-9":
+      return <Waves className="h-4 w-4 text-[#4F7B8A]" aria-hidden="true" />;
   }
 }
 
@@ -402,7 +406,7 @@ export function CourseSelectScreen({
             />
           </section>
 
-          {/* Tier 4: Championship Finale */}
+          {/* Tier 4: Championship */}
           <section aria-label="Championship course">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#D8A24A]">
               <span>4. Championship Course</span>
@@ -414,6 +418,28 @@ export function CourseSelectScreen({
               isNewlyUnlocked={newlyUnlockedCourses.includes("granite-peak-9")}
               onSelect={onStartCourse}
             />
+          </section>
+
+          {/* Tier 5: Master Expeditions */}
+          <section aria-label="Master expeditions">
+            <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#C9683A]">
+              <span>5. Master Expeditions</span>
+              <span className="h-[2px] flex-1 bg-[#C9683A]/70" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <CourseCard
+                course={STANDARD_COURSES["redwood-canyon-9"]}
+                meta={meta}
+                isNewlyUnlocked={newlyUnlockedCourses.includes("redwood-canyon-9")}
+                onSelect={onStartCourse}
+              />
+              <CourseCard
+                course={STANDARD_COURSES["serpent-river-9"]}
+                meta={meta}
+                isNewlyUnlocked={newlyUnlockedCourses.includes("serpent-river-9")}
+                onSelect={onStartCourse}
+              />
+            </div>
           </section>
 
           {/* Daily 9 Seeded Challenge */}

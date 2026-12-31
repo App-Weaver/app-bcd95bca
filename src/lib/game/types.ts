@@ -46,7 +46,9 @@ export type StandardCourseId =
   | "meadowbrook-9"
   | "whispering-woods-9"
   | "saltwind-bluffs-9"
-  | "granite-peak-9";
+  | "granite-peak-9"
+  | "redwood-canyon-9"
+  | "serpent-river-9";
 
 export type CourseId = StandardCourseId | "daily-9";
 
