@@ -183,6 +183,18 @@ function drawWpaTag(
   ctx.fillText(text, x, y + 3.2);
 }
 
+function polysOverlap(a: Point[], b: Point[]): boolean {
+  if (a.length === 0 || b.length === 0) return false;
+  if (pointInPoly(polyCentroid(a), b) || pointInPoly(polyCentroid(b), a)) return true;
+  for (const pt of a) {
+    if (pointInPoly(pt, b)) return true;
+  }
+  for (const pt of b) {
+    if (pointInPoly(pt, a)) return true;
+  }
+  return false;
+}
+
 // Draw a stacked rounded-triangle pine silhouette (two-tone sunlit left / shadowed right)
 function drawWpaPine(
   ctx: CanvasRenderingContext2D,
@@ -193,17 +205,17 @@ function drawWpaPine(
   shadow: string,
   withShadow = true,
 ) {
-  const traceStackedPine = (ox: number, oy: number) => {
+  const traceStackedPine = (ox: number, oy: number, pad = 0) => {
     const tiers = [
-      { ty: oy - r * 0.96, by: oy - r * 0.12, hw: r * 0.56 },
-      { ty: oy - r * 0.52, by: oy + r * 0.36, hw: r * 0.78 },
-      { ty: oy - r * 0.08, by: oy + r * 0.88, hw: r * 0.96 },
+      { ty: oy - r * 0.96 - pad * 1.1, by: oy - r * 0.12 + pad * 0.7, hw: r * 0.56 + pad },
+      { ty: oy - r * 0.52 - pad * 1.1, by: oy + r * 0.36 + pad * 0.7, hw: r * 0.78 + pad },
+      { ty: oy - r * 0.08 - pad * 1.1, by: oy + r * 0.88 + pad * 0.7, hw: r * 0.96 + pad },
     ];
     ctx.beginPath();
     for (const t of tiers) {
       ctx.moveTo(ox, t.ty);
       ctx.lineTo(ox + t.hw, t.by);
-      ctx.quadraticCurveTo(ox, t.by + r * 0.14, ox - t.hw, t.by);
+      ctx.quadraticCurveTo(ox, t.by + r * 0.14 + pad * 0.5, ox - t.hw, t.by);
       ctx.closePath();
     }
   };
@@ -215,6 +227,11 @@ function drawWpaPine(
     ctx.fillStyle = WPA_SWATCHES.deepPine;
     ctx.fill();
     ctx.restore();
+
+    // Thin outer border so trees never blend into matching rough or contour tones
+    traceStackedPine(x, y, 1.5);
+    ctx.fillStyle = WPA_SWATCHES.warmInk;
+    ctx.fill();
   }
 
   // Sunlit left base fill
@@ -241,15 +258,17 @@ function drawWpaDeciduous(
   shadow: string,
   seed: number,
 ) {
-  const traceScalloped = (ox: number, oy: number) => {
+  const traceScalloped = (ox: number, oy: number, pad = 0) => {
     const lobes = 6;
     ctx.beginPath();
     for (let i = 0; i < lobes; i += 1) {
       const a = (i / lobes) * Math.PI * 2 + (seed % 3) * 0.25;
       const lx = ox + Math.cos(a) * (r * 0.36);
       const ly = oy + Math.sin(a) * (r * 0.32);
-      ctx.moveTo(lx + r * 0.62, ly);
-      ctx.ellipse(lx, ly, r * 0.62, r * 0.56, 0, 0, Math.PI * 2);
+      const rx = r * 0.62 + pad;
+      const ry = r * 0.56 + pad;
+      ctx.moveTo(lx + rx, ly);
+      ctx.ellipse(lx, ly, rx, ry, 0, 0, Math.PI * 2);
     }
   };
 
@@ -260,6 +279,11 @@ function drawWpaDeciduous(
   ctx.fillStyle = WPA_SWATCHES.deepPine;
   ctx.fill();
   ctx.restore();
+
+  // Thin outer border so canopies always separate cleanly from similar background greens
+  traceScalloped(x, y, 1.5);
+  ctx.fillStyle = WPA_SWATCHES.warmInk;
+  ctx.fill();
 
   // Sunlit left half
   traceScalloped(x, y);
@@ -323,8 +347,28 @@ function buildStaticTerrainCanvas(hole: HoleDefinition, theme: CourseMapTheme): 
   ctx.closePath();
   ctx.fill();
 
-  // Layer 2b: Playable high-contrast fairway bands (flat color contrast, no dark strokes)
+  // Layer 3: Winding water ribbons bordered by flat #D5C5A3 sand banks (drawn before fairways so island greens sit above water)
+  for (const poly of hole.waterOb) {
+    tracePoly(ctx, poly);
+    ctx.strokeStyle = theme.waterBank;
+    ctx.lineWidth = 8;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.fillStyle = theme.waterFill;
+    ctx.fill();
+  }
+
+  // Layer 3a: Playable high-contrast fairway bands & island greens (island greens over water receive a sand shoreline bank)
   for (const poly of hole.fairways) {
+    const isIsland = hole.waterOb.some((water) => polysOverlap(poly, water));
+    if (isIsland) {
+      tracePoly(ctx, poly);
+      ctx.strokeStyle = theme.waterBank;
+      ctx.lineWidth = 9;
+      ctx.lineJoin = "round";
+      ctx.stroke();
+    }
+
     ctx.save();
     tracePoly(ctx, poly);
     ctx.fillStyle = theme.fairway;
@@ -352,17 +396,6 @@ function buildStaticTerrainCanvas(hole: HoleDefinition, theme: CourseMapTheme): 
       }
     }
     ctx.restore();
-  }
-
-  // Layer 3: Winding water ribbons bordered by flat #D5C5A3 sand banks
-  for (const poly of hole.waterOb) {
-    tracePoly(ctx, poly);
-    ctx.strokeStyle = theme.waterBank;
-    ctx.lineWidth = 8;
-    ctx.lineJoin = "round";
-    ctx.stroke();
-    ctx.fillStyle = theme.waterFill;
-    ctx.fill();
   }
 
   // Layer 3b: Walking paths in Ochre bordered by flat #D5C5A3 banks
@@ -989,9 +1022,22 @@ export function HoleMap({
       // Animated seamless silkscreen water highlights & parchment OB badges
       for (const poly of hole.waterOb) {
         const c = polyCentroid(poly);
+        const overlappingFairways = hole.fairways.filter((fw) => polysOverlap(fw, poly));
         ctx.save();
         tracePoly(ctx, poly);
         ctx.clip();
+        // Exclude any island fairways from water highlight strokes so land around the basket stays dry
+        if (overlappingFairways.length > 0) {
+          ctx.beginPath();
+          ctx.rect(0, 0, hole.width, hole.height);
+          for (const fw of overlappingFairways) {
+            if (fw.length === 0) continue;
+            ctx.moveTo(fw[0].x, fw[0].y);
+            for (let i = 1; i < fw.length; i += 1) ctx.lineTo(fw[i].x, fw[i].y);
+            ctx.closePath();
+          }
+          ctx.clip("evenodd");
+        }
         ctx.strokeStyle = theme.waterHighlight;
 
         if (theme.waterPattern === "ripples") {
@@ -1068,7 +1114,28 @@ export function HoleMap({
         }
         ctx.restore();
 
-        drawWpaTag(ctx, theme.waterLabel, c.x, c.y, WPA_SWATCHES.cream, WPA_SWATCHES.warmInk);
+        // Keep the water OB badge in open water if an island green occupies the water centroid
+        let labelPos = c;
+        const collidesWithLand = (pt: Point) =>
+          overlappingFairways.some((fw) => pointInPoly(pt, fw)) ||
+          Math.hypot(pt.x - hole.basket.x, pt.y - hole.basket.y) < 46;
+        if (collidesWithLand(labelPos)) {
+          const xs = poly.map((p) => p.x);
+          const ys = poly.map((p) => p.y);
+          const minX = Math.min(...xs);
+          const maxX = Math.max(...xs);
+          const minY = Math.min(...ys);
+          const maxY = Math.max(...ys);
+          const candidates: Point[] = [
+            { x: c.x, y: maxY - 26 },
+            { x: minX + 54, y: c.y },
+            { x: maxX - 54, y: c.y },
+            { x: c.x, y: minY + 26 },
+          ];
+          const openSpot = candidates.find((pt) => pointInPoly(pt, poly) && !collidesWithLand(pt));
+          if (openSpot) labelPos = openSpot;
+        }
+        drawWpaTag(ctx, theme.waterLabel, labelPos.x, labelPos.y, WPA_SWATCHES.cream, WPA_SWATCHES.warmInk);
       }
 
       // Path OB parchment badges

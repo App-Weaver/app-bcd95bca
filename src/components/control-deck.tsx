@@ -539,7 +539,7 @@ export function ControlDeck({
           onPointerUp={endPhoneHold}
           onPointerCancel={endPhoneHold}
           onContextMenu={(e) => e.preventDefault()}
-          className="card-no-select relative flex h-[118px] w-full touch-none items-end justify-center overflow-visible pt-1 select-none md:hidden"
+          className="card-no-select relative flex h-[136px] w-full touch-none items-end justify-center overflow-visible pt-1 select-none md:hidden"
         >
           <div className="flex w-full items-end justify-center px-1">
             {hand.map((card, idx) => {
@@ -569,7 +569,7 @@ export function ControlDeck({
                     transform: `translateY(${isInspected ? -8 : yOff}px) rotate(${rot}deg)`,
                     zIndex: isInspected ? 30 : isSelected || isArmed ? 20 : 10 + idx,
                   }}
-                  className={`card-no-select relative -mx-2 h-[104px] w-[66px] shrink-0 select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
+                  className={`card-no-select relative -mx-[12px] h-[122px] w-[74px] shrink-0 select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
                     card.cardType === "effect"
                       ? isArmed
                         ? "card-effect-selected"

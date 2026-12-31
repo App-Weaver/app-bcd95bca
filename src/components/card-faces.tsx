@@ -559,32 +559,32 @@ export const PhoneFanRestFace = memo(function PhoneFanRestFace({
           style={{ backgroundColor: accent.bg }}
         >
           <span
-            className="wpa-display flex items-center gap-0.5 rounded-[3px] px-1.5 py-0.5 text-[9px] font-bold text-[#F4EFE1]"
+            className="wpa-display flex items-center gap-0.5 rounded-[3px] px-1.5 py-0.5 text-[10px] font-bold text-[#F4EFE1]"
             style={{ backgroundColor: armed ? "#1F352B" : accent.border }}
           >
             {armed ? (
               <>
-                <Check className="h-2.5 w-2.5 shrink-0 stroke-[3] text-[#D8A24A]" aria-hidden="true" />
+                <Check className="h-3 w-3 shrink-0 stroke-[3] text-[#D8A24A]" aria-hidden="true" />
                 <span className="text-[#D8A24A]">Armed</span>
               </>
             ) : (
               <>
-                <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
                 FX
               </>
             )}
           </span>
 
           <div
-            className="flex h-8 w-8 items-center justify-center rounded-[4px] border-[1.5px] bg-[#F4EFE1]"
+            className="flex h-9 w-9 items-center justify-center rounded-[4px] border-[1.5px] bg-[#F4EFE1]"
             style={{ borderColor: accent.border }}
           >
-            <EffectIllustration kind={card.kind} color={accent.text} className="h-5 w-5" />
+            <EffectIllustration kind={card.kind} color={accent.text} className="h-6 w-6" />
           </div>
 
           <div className="w-full">
             <div
-              className="wpa-display truncate text-[10px] font-bold leading-tight"
+              className="wpa-display truncate text-[11px] font-bold leading-tight"
               style={{ color: accent.text }}
             >
               {card.name}
@@ -605,12 +605,12 @@ export const PhoneFanRestFace = memo(function PhoneFanRestFace({
     >
       {/* Disc half */}
       <div
-        className="flex flex-1 flex-col items-center justify-center gap-0.5 border-b px-1 pt-1.5 pb-1"
+        className="flex flex-1 flex-col items-center justify-center gap-1 border-b px-1 pt-1.5 pb-1"
         style={{ backgroundColor: discMeta.bg, borderBottomColor: discMeta.border }}
       >
-        <DiscShapeBadge type={card.discType} color={discMeta.color} className="h-4 w-4" />
+        <DiscShapeBadge type={card.discType} color={discMeta.color} className="h-5 w-5" />
         <span
-          className="wpa-display w-full truncate text-center text-[10px] font-bold leading-tight"
+          className="wpa-display w-full truncate text-center text-[11px] font-bold leading-tight"
           style={{ color: discMeta.color }}
         >
           {discMeta.short}
@@ -619,11 +619,11 @@ export const PhoneFanRestFace = memo(function PhoneFanRestFace({
 
       {/* Throw half */}
       <div
-        className="flex flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 text-[#1F352B]"
+        className="flex flex-1 flex-col items-center justify-center gap-1 px-1 py-1 text-[#1F352B]"
         style={{ backgroundColor: discMeta.cardBg }}
       >
-        <ThrowShapeIcon throwType={card.throwType} className="h-4 w-4 text-[#1F352B]" />
-        <span className="wpa-display w-full truncate text-center text-[10px] font-bold leading-tight">
+        <ThrowShapeIcon throwType={card.throwType} className="h-5 w-5 text-[#1F352B]" />
+        <span className="wpa-display w-full truncate text-center text-[11px] font-bold leading-tight">
           {throwMeta.label}
         </span>
       </div>
