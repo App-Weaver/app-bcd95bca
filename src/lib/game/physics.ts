@@ -159,8 +159,13 @@ export function getEffectiveCurveFt(
   baseCurveFt: number,
   effect: EffectCard | null,
   aimedNearBasket: boolean,
+  distToBasketFt?: number,
 ): number {
-  let curveFt = aimedNearBasket ? baseCurveFt * 0.35 : baseCurveFt;
+  const closePuttCurveScale =
+    aimedNearBasket && distToBasketFt !== undefined && distToBasketFt < 35
+      ? Math.max(0.15, distToBasketFt / 35)
+      : 1;
+  let curveFt = aimedNearBasket ? baseCurveFt * 0.35 * closePuttCurveScale : baseCurveFt;
   if (!effect) return curveFt;
   if (effect.kind === "extra_turn") {
     if (Math.abs(curveFt) >= 8) {
@@ -169,11 +174,32 @@ export function getEffectiveCurveFt(
       curveFt += curveFt < 0 ? -75 : 75;
     }
   } else if (effect.kind === "hard_hyzer") {
-    curveFt += aimedNearBasket ? 38 : 95;
+    curveFt += aimedNearBasket ? 38 * closePuttCurveScale : 95;
   } else if (effect.kind === "hard_anhyzer") {
-    curveFt -= aimedNearBasket ? 38 : 95;
+    curveFt -= aimedNearBasket ? 38 * closePuttCurveScale : 95;
   }
   return curveFt;
+}
+
+function getClosePuttAimToleranceRad(distToBasket: number): number {
+  if (distToBasket <= 25) return 0.9;
+  if (distToBasket <= 45) return 0.55;
+  return 0.36;
+}
+
+function getEffectivePowerForShot(
+  powerFt: number,
+  elevCarryDeltaFt: number,
+  aimedNearBasket: boolean,
+  distToBasket: number,
+): number {
+  if (!aimedNearBasket) {
+    return Math.max(26, powerFt + elevCarryDeltaFt);
+  }
+  const elevAdjusted = powerFt + Math.round(elevCarryDeltaFt * 0.4);
+  const minPuttPower = Math.max(4, Math.min(powerFt, distToBasket * 0.75));
+  const maxPuttPower = distToBasket + Math.min(8, Math.max(2, distToBasket * 0.2));
+  return Math.max(minPuttPower, Math.min(maxPuttPower, elevAdjusted));
 }
 
 export function computeElevationEffect(
@@ -447,6 +473,7 @@ function computeFlightArc(
   rollFt: number,
   spreadOffsetAlong = 0,
   spreadOffsetCross = 0,
+  isClosePutt = false,
 ): { flightPoints: Point[]; rollPoints: Point[] } {
   const fwdX = Math.cos(aimAngleRad);
   const fwdY = Math.sin(aimAngleRad);
@@ -458,12 +485,14 @@ function computeFlightArc(
   const windVecX = Math.cos(windRad) * wind.speedMph;
   const windVecY = Math.sin(windRad) * wind.speedMph;
 
-  // Wind drift scales with power (longer flights hang in the air longer)
-  const hangFactor = Math.min(1.4, Math.max(0.25, powerFt / 220));
+  // Wind drift scales with power (longer flights hang in the air longer; tap-in putts barely hang)
+  const minHang = isClosePutt ? 0.03 : 0.25;
+  const hangFactor = Math.min(1.4, Math.max(minHang, powerFt / 220));
   const windDriftX = windVecX * 2.7 * hangFactor;
   const windDriftY = windVecY * 2.7 * hangFactor;
 
-  const totalForward = Math.max(24, powerFt + spreadOffsetAlong);
+  const minForward = isClosePutt ? 3 : 24;
+  const totalForward = Math.max(minForward, powerFt + spreadOffsetAlong);
   const totalCurve = curveFt + spreadOffsetCross;
 
   const steps = 28;
@@ -520,13 +549,16 @@ export function computeShotPreview(
   if (fromRough) powerFt *= 0.88;
   if (effect?.kind === "long_run_up") powerFt *= 1.1;
 
-  // If throwing a puttable card near the basket, cap power gently when aimed near the pin
+  // If throwing a puttable card near the basket, match power gently to the pin distance
   const distToBasket = dist(startPos, hole.basket);
   const angleToBasket = angleBetween(startPos, hole.basket);
   const angleDiff = Math.abs(Math.atan2(Math.sin(aimAngleRad - angleToBasket), Math.cos(aimAngleRad - angleToBasket)));
-  const aimedNearBasket = card.canPutt && distToBasket <= Math.min(puttEngageDist, powerFt * 1.12) && angleDiff < 0.32;
+  const aimedNearBasket =
+    card.canPutt &&
+    distToBasket <= Math.min(puttEngageDist, powerFt * 1.12) &&
+    angleDiff < getClosePuttAimToleranceRad(distToBasket);
   if (aimedNearBasket) {
-    powerFt = Math.min(powerFt, Math.max(18, distToBasket));
+    powerFt = Math.min(powerFt, Math.max(4, distToBasket));
   }
 
   let rollFt = card.rollFt;
@@ -543,20 +575,31 @@ export function computeShotPreview(
   spread += effectiveWind.speedMph * (card.discType === "putter" ? putterWindMult : 0.85);
   if (effect?.kind === "laser_focus") spread *= 0.65;
   if (aimedNearBasket) {
-    const spreadFloor = balanceVersion >= 2 ? 0.68 : 0.45;
+    const baseFloor = balanceVersion >= 2 ? 0.68 : 0.45;
+    const spreadFloor =
+      distToBasket < 30 ? Math.max(0.22, (distToBasket / 30) * baseFloor) : baseFloor;
     spread *= Math.max(spreadFloor, Math.min(1, distToBasket / Math.max(40, card.powerFt)));
     if (balanceVersion >= 2 && distToBasket > 28) {
       spread *= 1.15;
     }
   }
 
-  const spreadAlongFt = Math.max(4, Math.round(spread * 1.12));
-  const spreadCrossFt = Math.max(4, Math.round(spread * 0.92));
+  const rawSpreadAlongFt = Math.max(4, Math.round(spread * 1.12));
+  const spreadAlongFt =
+    aimedNearBasket && distToBasket < 35
+      ? Math.min(rawSpreadAlongFt, Math.max(3, Math.round(distToBasket * 0.45 + 3)))
+      : rawSpreadAlongFt;
+  const spreadCrossFt = Math.max(3, Math.round(spread * 0.92));
 
   const elev = computeElevationEffect(hole, aimAngleRad, powerFt);
-  const effectivePowerFt = Math.max(26, powerFt + (aimedNearBasket ? Math.round(elev.carryDeltaFt * 0.4) : elev.carryDeltaFt));
+  const effectivePowerFt = getEffectivePowerForShot(
+    powerFt,
+    elev.carryDeltaFt,
+    aimedNearBasket,
+    distToBasket,
+  );
   const effectiveCurveFt =
-    getEffectiveCurveFt(card.curveFt, effect, aimedNearBasket) +
+    getEffectiveCurveFt(card.curveFt, effect, aimedNearBasket, distToBasket) +
     (aimedNearBasket ? Math.round(elev.driftLeftFt * 0.35) : elev.driftLeftFt);
 
   const { flightPoints, rollPoints } = computeFlightArc(
@@ -566,6 +609,9 @@ export function computeShotPreview(
     effectiveCurveFt,
     effectiveWind,
     aimedNearBasket ? 0 : rollFt,
+    0,
+    0,
+    aimedNearBasket,
   );
 
   const touchdown =
@@ -685,9 +731,12 @@ export function resolveThrow(
   const distToBasket = dist(startPos, hole.basket);
   const angleToBasket = angleBetween(startPos, hole.basket);
   const angleDiff = Math.abs(Math.atan2(Math.sin(aimAngleRad - angleToBasket), Math.cos(aimAngleRad - angleToBasket)));
-  const aimedNearBasket = card.canPutt && distToBasket <= Math.min(puttEngageDist, powerFt * 1.12) && angleDiff < 0.32;
+  const aimedNearBasket =
+    card.canPutt &&
+    distToBasket <= Math.min(puttEngageDist, powerFt * 1.12) &&
+    angleDiff < getClosePuttAimToleranceRad(distToBasket);
   if (aimedNearBasket) {
-    powerFt = Math.min(powerFt, Math.max(18, distToBasket));
+    powerFt = Math.min(powerFt, Math.max(4, distToBasket));
   }
 
   let rollFt = card.rollFt;
@@ -695,9 +744,14 @@ export function resolveThrow(
   if (fromRough && rollFt > 0) rollFt *= 0.72;
 
   const elev = computeElevationEffect(hole, aimAngleRad, powerFt);
-  const effectivePowerFt = Math.max(26, powerFt + (aimedNearBasket ? Math.round(elev.carryDeltaFt * 0.4) : elev.carryDeltaFt));
+  const effectivePowerFt = getEffectivePowerForShot(
+    powerFt,
+    elev.carryDeltaFt,
+    aimedNearBasket,
+    distToBasket,
+  );
   const effectiveCurveFt =
-    getEffectiveCurveFt(card.curveFt, effect, aimedNearBasket) +
+    getEffectiveCurveFt(card.curveFt, effect, aimedNearBasket, distToBasket) +
     (aimedNearBasket ? Math.round(elev.driftLeftFt * 0.35) : elev.driftLeftFt);
 
   const { u, v } = sampleUnitDisk(rng);
@@ -713,6 +767,7 @@ export function resolveThrow(
     aimedNearBasket ? 0 : rollFt,
     offsetAlong,
     offsetCross,
+    aimedNearBasket,
   );
 
   let flightPoints = rawFlight;
