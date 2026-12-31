@@ -1,4 +1,4 @@
-import { createInitialDeck, drawUpToHandSize, HAND_SIZE } from "./cards";
+import { createInitialDeck, drawUpToHandSize, HAND_SIZE, sortHandCards } from "./cards";
 import { getCourse, isValidCourseId } from "./courses";
 import { createSeededRng, getLocalDateKey } from "./daily";
 import { angleBetween } from "./physics";
@@ -52,6 +52,7 @@ export function createNewRound(courseId: CourseId, dailyDate?: string): RoundSta
     obMarkers: [],
     status: "playing",
     lastThrow: null,
+    lastThrowUndo: null,
     birdieStreak: 0,
     startedAt: new Date().toISOString(),
   };
@@ -87,6 +88,7 @@ export function advanceToHole(state: RoundState, nextHoleIndex: number): RoundSt
     obMarkers: [],
     status: "playing",
     lastThrow: null,
+    lastThrowUndo: null,
   };
 }
 
@@ -161,6 +163,55 @@ export function restartCurrentHole(state: RoundState): RoundState {
     obMarkers: [],
     status: "playing",
     lastThrow: null,
+    lastThrowUndo: null,
+  };
+}
+
+export function undoLastThrowWithCard(
+  state: RoundState,
+  undoCardId: string,
+): { nextState: RoundState; restoredCount: number } | null {
+  const snapshot = state.lastThrowUndo;
+  if (!snapshot) return null;
+  const undoCard = state.hand.find(
+    (c) => c.id === undoCardId && c.cardType === "effect" && c.kind === "undo_throw",
+  );
+  if (!undoCard) return null;
+
+  const handWithoutUndo = state.hand.filter((c) => c.id !== undoCardId);
+  const existingHandIds = new Set(handWithoutUndo.map((c) => c.id));
+  const cardsToRestore = snapshot.playedCards.filter((c) => !existingHandIds.has(c.id));
+  const restoredIds = new Set(cardsToRestore.map((c) => c.id));
+
+  const nextDiscard = [
+    ...state.discard.filter((c) => !restoredIds.has(c.id)),
+    undoCard,
+  ];
+  const nextDeck = state.deck.filter((c) => !restoredIds.has(c.id));
+  const nextHand = sortHandCards([...handWithoutUndo, ...cardsToRestore]);
+
+  return {
+    restoredCount: cardsToRestore.length,
+    nextState: {
+      ...state,
+      discPos: { ...snapshot.discPos },
+      lastInBoundsPos: { ...snapshot.lastInBoundsPos },
+      currentSurface: snapshot.currentSurface,
+      holeStrokes: snapshot.holeStrokes,
+      holeObCount: snapshot.holeObCount,
+      holeTreeHits: snapshot.holeTreeHits,
+      wind: { ...snapshot.wind },
+      aimAngleRad: snapshot.aimAngleRad,
+      shotHistory: snapshot.shotHistory.map((pts) => pts.map((p) => ({ ...p }))),
+      obMarkers: snapshot.obMarkers.map((p) => ({ ...p })),
+      hand: nextHand,
+      deck: nextDeck,
+      discard: nextDiscard,
+      selectedDiscId: null,
+      selectedEffectId: null,
+      lastThrow: null,
+      lastThrowUndo: null,
+    },
   };
 }
 

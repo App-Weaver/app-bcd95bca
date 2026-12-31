@@ -371,6 +371,26 @@ export const EffectIllustration = memo(function EffectIllustration({
           />
         </svg>
       );
+    case "undo_throw":
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <path
+            d="M12 13H22.5C26.4 13 29.5 16.1 29.5 20C29.5 23.9 26.4 27 22.5 27H14"
+            stroke={color}
+            strokeWidth="2.7"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <path
+            d="M16 8L10.5 13L16 18"
+            stroke={color}
+            strokeWidth="2.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        </svg>
+      );
   }
 });
 

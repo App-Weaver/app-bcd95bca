@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Layers, RefreshCw, Target } from "lucide-react";
+import { Layers, RefreshCw, Target, Undo2 } from "lucide-react";
 import {
   FullDiscCardFace,
   FullEffectCardFace,
@@ -19,10 +19,12 @@ type ControlDeckProps = {
   dealKey: number;
   disabled: boolean;
   alreadyRedrawnBeforeThrow?: boolean;
+  canUndoThrow?: boolean;
   tutorialHighlight?: "disc" | "effect_and_throw" | "throw" | null;
   onSelectDisc: (id: string) => void;
   onSelectEffect: (id: string) => void;
   onThrow: () => void;
+  onUndoThrow: (undoCardId: string) => void;
   onDiscardHand: () => void;
 };
 
@@ -50,10 +52,12 @@ export function ControlDeck({
   dealKey,
   disabled,
   alreadyRedrawnBeforeThrow = false,
+  canUndoThrow = false,
   tutorialHighlight = null,
   onSelectDisc,
   onSelectEffect,
   onThrow,
+  onUndoThrow,
   onDiscardHand,
 }: ControlDeckProps) {
   const hand = useMemo(() => sortHandCards(rawHand), [rawHand]);
@@ -86,6 +90,7 @@ export function ControlDeck({
     (card) => card.cardType === "effect" && card.kind === "free_redraw",
   );
   const isFreeRedrawArmed = selectedEffect?.kind === "free_redraw";
+  const isUndoArmed = selectedEffect?.kind === "undo_throw";
   const isFreeRedraw = isOnlyEffects || alreadyRedrawnBeforeThrow || hasFreeRedrawCard;
 
   // Dismiss any held phone inspection card if the hand changes or interaction becomes disabled
@@ -273,8 +278,9 @@ export function ControlDeck({
               const isInspected = inspectedCardId === card.id;
               const activeCount =
                 (selectedDisc ? 1 : 0) + (selectedEffect ? 1 : 0);
+              const extraCardMargin = hand.length > 7 ? -3 : 0;
               const marginX =
-                activeCount === 0
+                (activeCount === 0
                   ? -17
                   : isActive
                     ? activeCount === 2
@@ -282,9 +288,16 @@ export function ControlDeck({
                       : -3
                     : activeCount === 2
                       ? -21
-                      : -20;
-              const rot = PHONE_FAN_ROTATIONS[idx] ?? 0;
-              const yOff = PHONE_FAN_Y_OFFSETS[idx] ?? 0;
+                      : -20) + extraCardMargin;
+              const mid = (hand.length - 1) / 2;
+              const rot =
+                hand.length <= PHONE_FAN_ROTATIONS.length
+                  ? (PHONE_FAN_ROTATIONS[idx] ?? 0)
+                  : Math.round((idx - mid) * 3.5);
+              const yOff =
+                hand.length <= PHONE_FAN_Y_OFFSETS.length
+                  ? (PHONE_FAN_Y_OFFSETS[idx] ?? 0)
+                  : Math.round(Math.pow((idx - mid) / Math.max(1, mid), 2) * 18);
               const fanAnimStyle = {
                 "--fan-from-x": `${(3 - idx) * 28}px`,
                 "--fan-from-rot": `${-rot}deg`,
@@ -430,11 +443,16 @@ export function ControlDeck({
               setInspectedCardId(null);
               if (isFreeRedrawArmed) {
                 onDiscardHand();
+              } else if (isUndoArmed && selectedEffect) {
+                if (canUndoThrow) onUndoThrow(selectedEffect.id);
               } else {
                 onThrow();
               }
             }}
-            disabled={disabled || (!isFreeRedrawArmed && !selectedDisc)}
+            disabled={
+              disabled ||
+              (isUndoArmed ? !canUndoThrow : !isFreeRedrawArmed && !selectedDisc)
+            }
             className={`wpa-cta wpa-display flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-base font-bold transition duration-150 disabled:cursor-not-allowed disabled:bg-[#D5C5A3] disabled:text-[#2B2A24]/60 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
               selectedDisc && (tutorialHighlight === "throw" || tutorialHighlight === "effect_and_throw")
                 ? "tutorial-highlight"
@@ -443,17 +461,23 @@ export function ControlDeck({
           >
             {isFreeRedrawArmed ? (
               <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : isUndoArmed ? (
+              <Undo2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             ) : (
               <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
             )}
             <span className="truncate">
               {isFreeRedrawArmed
                 ? "PLAY FREE REDRAW · 0 PENALTY"
-                : selectedDisc
-                  ? selectedEffect
-                    ? `THROW · ${selectedDisc.shortName} (${selectedEffect.shortTag})`
-                    : `THROW · ${selectedDisc.shortName}`
-                  : "SELECT A DISC CARD"}
+                : isUndoArmed
+                  ? canUndoThrow
+                    ? "PLAY MULLIGAN · UNDO LAST THROW"
+                    : "NO THROW TO UNDO ON THIS HOLE"
+                  : selectedDisc
+                    ? selectedEffect
+                      ? `THROW · ${selectedDisc.shortName} (${selectedEffect.shortTag})`
+                      : `THROW · ${selectedDisc.shortName}`
+                    : "SELECT A DISC CARD"}
             </span>
           </button>
 

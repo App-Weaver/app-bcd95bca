@@ -48,6 +48,7 @@ import {
   saveLocalHistory,
   saveLocalMeta,
   summarizeRound,
+  undoLastThrowWithCard,
 } from "@/lib/game/engine";
 import {
   applyCompletedRoundToMeta,
@@ -433,6 +434,23 @@ export function DiscardsGame() {
     }
   }, [round, animatingThrow, persistActiveRound]);
 
+  const handleUndoThrow = useCallback(
+    (undoCardId: string) => {
+      if (round.status !== "playing" || animatingThrow) return;
+      const result = undoLastThrowWithCard(round, undoCardId);
+      if (!result) return;
+      playCardSelect(true);
+      setResumableRound(null);
+      setRound(result.nextState);
+      persistActiveRound(result.nextState);
+      setStatusBanner({
+        text: `Mulligan! Undid your last throw and returned ${result.restoredCount} card${result.restoredCount === 1 ? "" : "s"} to your hand.`,
+        tone: "good",
+      });
+    },
+    [round, animatingThrow, persistActiveRound],
+  );
+
   const handleAimChange = useCallback((newAngleRad: number) => {
     setTutorialStep((step) => (step === "aim_and_wind" ? "effect_or_throw" : step));
     setRound((prev) => ({ ...prev, aimAngleRad: newAngleRad }));
@@ -594,6 +612,21 @@ export function DiscardsGame() {
         obMarkers: nextObMarkers,
         status: resolved.holedOut ? "hole_complete" : "playing",
         lastThrow: resolved,
+        lastThrowUndo: resolved.holedOut
+          ? null
+          : {
+              discPos: { ...prev.discPos },
+              lastInBoundsPos: { ...prev.lastInBoundsPos },
+              currentSurface: prev.currentSurface,
+              holeStrokes: prev.holeStrokes,
+              holeObCount: prev.holeObCount,
+              holeTreeHits: prev.holeTreeHits,
+              wind: { ...prev.wind },
+              aimAngleRad: prev.aimAngleRad,
+              shotHistory: prev.shotHistory.map((pts) => pts.map((p) => ({ ...p }))),
+              obMarkers: prev.obMarkers.map((p) => ({ ...p })),
+              playedCards: playedCards.map((c) => ({ ...c })),
+            },
         birdieStreak: nextBirdieStreak,
       };
 
@@ -1400,6 +1433,7 @@ export function DiscardsGame() {
           dealKey={dealKey}
           disabled={round.status !== "playing" || Boolean(animatingThrow)}
           alreadyRedrawnBeforeThrow={Boolean(round.hasRedrawnSinceLastThrow)}
+          canUndoThrow={Boolean(round.lastThrowUndo)}
           tutorialHighlight={
             tutorialStep === "pick_disc"
               ? "disc"
@@ -1412,6 +1446,7 @@ export function DiscardsGame() {
           onSelectDisc={handleSelectDisc}
           onSelectEffect={handleSelectEffect}
           onThrow={handleThrow}
+          onUndoThrow={handleUndoThrow}
           onDiscardHand={handleDiscardHand}
         />
       </div>

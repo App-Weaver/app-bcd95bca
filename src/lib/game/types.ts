@@ -135,7 +135,8 @@ export type EffectKind =
   | "extra_turn"
   | "hard_hyzer"
   | "hard_anhyzer"
-  | "free_redraw";
+  | "free_redraw"
+  | "undo_throw";
 
 export type EffectCard = {
   id: string;
@@ -244,6 +245,20 @@ export type HoleScoreEntry = {
 export type BalanceVersion = 1 | 2;
 export const CURRENT_BALANCE_VERSION: BalanceVersion = 2;
 
+export type LastThrowUndoSnapshot = {
+  discPos: Point;
+  lastInBoundsPos: Point;
+  currentSurface: SurfaceKind;
+  holeStrokes: number;
+  holeObCount: number;
+  holeTreeHits: number;
+  wind: WindState;
+  aimAngleRad: number;
+  shotHistory: Point[][];
+  obMarkers: Point[];
+  playedCards: HandCard[];
+};
+
 export type RoundState = {
   /** Rules/course balance version active when this round started (1 = legacy, 2 = global harder rebalance) */
   balanceVersion?: BalanceVersion;
@@ -272,6 +287,8 @@ export type RoundState = {
   obMarkers: Point[];
   status: "playing" | "hole_complete" | "round_complete";
   lastThrow: ResolvedThrow | null;
+  /** Pre-throw snapshot on the current hole for the Mulligan / Undo effect card */
+  lastThrowUndo?: LastThrowUndoSnapshot | null;
   /** Consecutive birdies or better for audio pitch escalation */
   birdieStreak: number;
   startedAt: string;

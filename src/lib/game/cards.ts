@@ -398,6 +398,13 @@ const EFFECT_SPECS: EffectSpec[] = [
     badge: "Hand",
     tooltip: "Discard your hand and draw 7 fresh cards with no +1 stroke penalty.",
   },
+  {
+    kind: "undo_throw",
+    name: "Mulligan",
+    shortTag: "Undo Throw",
+    badge: "Undo",
+    tooltip: "Undo your last throw on this hole and return the thrown cards back to your hand.",
+  },
 ];
 
 export function shuffleWithRng<T>(items: T[], rng: () => number): T[] {
@@ -410,11 +417,19 @@ export function shuffleWithRng<T>(items: T[], rng: () => number): T[] {
 }
 
 export function createInitialDeck(rng: () => number = Math.random): HandCard[] {
-  const discCards: DiscThrowCard[] = DECK_SPECS.map((spec, idx) => ({
-    ...spec,
-    cardType: "disc",
-    id: `disc-${idx + 1}-${spec.discType}-${spec.throwType}`,
-  }));
+  // Include 2 copies of each disc card alongside 1 copy of each effect card so effect draw odds stay lower (~25%)
+  const discCards: DiscThrowCard[] = [
+    ...DECK_SPECS.map((spec, idx) => ({
+      ...spec,
+      cardType: "disc" as const,
+      id: `disc-a-${idx + 1}-${spec.discType}-${spec.throwType}`,
+    })),
+    ...DECK_SPECS.map((spec, idx) => ({
+      ...spec,
+      cardType: "disc" as const,
+      id: `disc-b-${idx + 1}-${spec.discType}-${spec.throwType}`,
+    })),
+  ];
   const effectCards: EffectCard[] = EFFECT_SPECS.map((spec, idx) => ({
     ...spec,
     cardType: "effect",
@@ -513,5 +528,7 @@ export function getEffectAccent(kind: EffectKind): { bg: string; border: string;
       return { bg: "#EDE0EA", border: "#6E4068", text: "#4B2647" };
     case "free_redraw":
       return { bg: "#D5EAD8", border: "#2F6B48", text: "#1B462E" };
+    case "undo_throw":
+      return { bg: "#F4DFC8", border: "#A65A2A", text: "#6E3514" };
   }
 }
