@@ -34,6 +34,7 @@ type HoleMapProps = {
   obMarkers: Point[];
   animatingThrow: ResolvedThrow | null;
   reducedMotion: boolean;
+  ambienceEnabled: boolean;
   topInsetPx: number;
   bottomInsetPx: number;
   onAimChange: (newAngleRad: number) => void;
@@ -121,6 +122,7 @@ export function HoleMap({
   obMarkers,
   animatingThrow,
   reducedMotion,
+  ambienceEnabled,
   topInsetPx,
   bottomInsetPx,
   onAimChange,
@@ -509,6 +511,10 @@ export function HoleMap({
       }
 
       const theme = getCourseMapTheme(courseId);
+      // Purely decorative background ambience: disabled whenever reduced-motion or in-app ambience is off
+      const animateAmbience = !reducedMotion && ambienceEnabled;
+      const ambTime = animateAmbience ? now * 0.001 : 0;
+      const grassAlphaScale = Math.max(0.38, Math.min(1, (cam.zoom - 0.35) / 0.7));
 
       ctx.save();
       ctx.scale(dpr, dpr);
@@ -557,8 +563,33 @@ export function HoleMap({
         }
       }
 
-      // 1. Water OB (themed water color & surface pattern)
-      const waterPhase = reducedMotion ? 0 : (now * 0.015) % 24;
+      // Ambient rough grass tufts (constant calm sway, independent of hole wind)
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.14 * grassAlphaScale).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (let ry = 14; ry < hole.height - 8; ry += 32) {
+        for (let rx = 14; rx < hole.width - 8; rx += 34) {
+          const jx = ((rx * 23 + ry * 11) % 17) - 8;
+          const jy = ((rx * 13 + ry * 29) % 15) - 7;
+          const bx = rx + jx;
+          const by = ry + jy;
+          const seed = bx * 0.043 + by * 0.037;
+          const sway = animateAmbience
+            ? Math.sin(ambTime * 1.25 + seed) * 2.1 + Math.sin(ambTime * 0.65 + seed * 1.6) * 0.6
+            : 0;
+          // Two-blade tuft anchored at (bx, by)
+          ctx.moveTo(bx - 1.5, by);
+          ctx.quadraticCurveTo(bx - 2 + sway * 0.5, by - 3.2, bx - 2.6 + sway, by - 5.6);
+          ctx.moveTo(bx + 1.5, by);
+          ctx.quadraticCurveTo(bx + 2 + sway * 0.5, by - 2.8, bx + 2.4 + sway * 0.9, by - 5.1);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // 1. Water OB (seamlessly looping themed water animation, zero jump/reset)
       for (const poly of hole.waterOb) {
         const c = polyCentroid(poly);
         ctx.save();
@@ -569,61 +600,87 @@ export function HoleMap({
         ctx.strokeStyle = theme.waterAccent;
 
         if (theme.waterPattern === "ripples") {
+          // Exact 22px radial period with smooth center fade-in so rings expand endlessly
+          const ringStep = 22;
+          const ringOffset = animateAmbience ? (ambTime * 8) % ringStep : 0;
           ctx.lineWidth = 1.6;
-          for (let r = 14; r <= 180; r += 22) {
+          for (let r = ringOffset; r <= 210; r += ringStep) {
+            if (r < 2) continue;
+            const fadeIn = Math.min(1, r / ringStep);
+            ctx.globalAlpha = fadeIn;
             ctx.beginPath();
-            ctx.ellipse(c.x, c.y, r + (waterPhase * 0.35), (r + (waterPhase * 0.35)) * 0.65, 0, 0, Math.PI * 2);
+            ctx.ellipse(c.x, c.y, r, r * 0.65, 0, 0, Math.PI * 2);
             ctx.stroke();
           }
+          ctx.globalAlpha = 1;
         } else if (theme.waterPattern === "current") {
+          // Continuous trigonometric traveling wave — no modulo wrap at all
           ctx.lineWidth = 1.8;
           for (let wy = 8; wy < hole.height; wy += 16) {
             ctx.beginPath();
-            for (let wx = -24; wx <= hole.width + 24; wx += 24) {
-              const offset = Math.sin((wx + wy) * 0.05) * 3.5;
-              if (wx === -24) ctx.moveTo(wx + waterPhase, wy + offset);
-              else ctx.lineTo(wx + waterPhase, wy + offset);
+            for (let wx = -16; wx <= hole.width + 16; wx += 14) {
+              const offset = Math.sin(wx * 0.052 - ambTime * 1.65 + wy * 0.07) * 3.1;
+              if (wx === -16) ctx.moveTo(wx, wy + offset);
+              else ctx.lineTo(wx, wy + offset);
             }
             ctx.stroke();
           }
         } else if (theme.waterPattern === "waves") {
+          // Exact 32px horizontal tile period so whitecap arcs glide seamlessly
+          const waveStep = 32;
+          const waveShift = animateAmbience ? (ambTime * 11) % waveStep : 0;
           ctx.lineWidth = 2.1;
           for (let wy = 10; wy < hole.height; wy += 20) {
-            for (let wx = -24; wx < hole.width + 24; wx += 32) {
-              const sx = wx + ((wy % 40) * 0.4) + waterPhase * 0.6;
+            const rowStagger = (wy % 40) * 0.4;
+            const bobY = animateAmbience ? Math.sin(ambTime * 1.5 + wy * 0.12) * 1.1 : 0;
+            for (let wx = -waveStep * 2; wx < hole.width + waveStep * 2; wx += waveStep) {
+              const sx = wx + rowStagger + waveShift;
               ctx.beginPath();
-              ctx.arc(sx, wy, 7, Math.PI * 1.15, Math.PI * 1.85);
+              ctx.arc(sx, wy + bobY, 7, Math.PI * 1.15, Math.PI * 1.85);
               ctx.stroke();
             }
           }
         } else if (theme.waterPattern === "glacial") {
+          // Exact 26px period + gentle breathing shimmer
+          const glacialStep = 26;
+          const glacialShift = animateAmbience ? (ambTime * 5.5) % glacialStep : 0;
           ctx.lineWidth = 1.6;
-          for (let d = -hole.height; d < hole.width + hole.height; d += 26) {
+          ctx.globalAlpha = animateAmbience ? 0.84 + 0.16 * Math.sin(ambTime * 1.1) : 1;
+          for (let d = -hole.height - glacialStep; d < hole.width + hole.height + glacialStep; d += glacialStep) {
             ctx.beginPath();
-            ctx.moveTo(d, 0);
-            ctx.lineTo(d + hole.height * 0.55, hole.height);
+            ctx.moveTo(d + glacialShift, 0);
+            ctx.lineTo(d + glacialShift + hole.height * 0.55, hole.height);
             ctx.stroke();
             ctx.beginPath();
-            ctx.moveTo(d + 13, 0);
-            ctx.lineTo(d - hole.height * 0.45, hole.height);
+            ctx.moveTo(d + 13 - glacialShift, 0);
+            ctx.lineTo(d + 13 - glacialShift - hole.height * 0.45, hole.height);
             ctx.stroke();
           }
+          ctx.globalAlpha = 1;
         } else if (theme.waterPattern === "shimmer") {
+          // Exact 30px period horizontal shimmer dashes
+          const shimmerStep = 30;
+          const shimmerShift = animateAmbience ? (ambTime * 9.5) % shimmerStep : 0;
           ctx.lineWidth = 2;
           for (let wy = 10; wy < hole.height; wy += 18) {
-            for (let wx = 6; wx < hole.width; wx += 30) {
+            const rowOffset = wy % 14;
+            for (let wx = -shimmerStep; wx < hole.width + shimmerStep; wx += shimmerStep) {
+              const sx = wx + rowOffset + shimmerShift;
               ctx.beginPath();
-              ctx.moveTo(wx + (wy % 14), wy);
-              ctx.lineTo(wx + (wy % 14) + 12, wy);
+              ctx.moveTo(sx, wy);
+              ctx.lineTo(sx + 12, wy);
               ctx.stroke();
             }
           }
         } else {
+          // Classic Pinecrest diagonal water sheen — exact 18px period for seamless loop
+          const diagStep = 18;
+          const diagShift = animateAmbience ? (ambTime * 8.5) % diagStep : 0;
           ctx.lineWidth = 2;
-          for (let d = -hole.height; d < hole.width + hole.height; d += 18) {
+          for (let d = -hole.height - diagStep; d < hole.width + hole.height + diagStep; d += diagStep) {
             ctx.beginPath();
-            ctx.moveTo(d, 0);
-            ctx.lineTo(d + hole.height, hole.height);
+            ctx.moveTo(d + diagShift, 0);
+            ctx.lineTo(d + diagShift + hole.height, hole.height);
             ctx.stroke();
           }
         }
@@ -642,7 +699,7 @@ export function HoleMap({
         ctx.fillText(theme.waterLabel, c.x, c.y + 3);
       }
 
-      // 2. Fairways (themed turf color & mowing stripes)
+      // 2. Fairways (themed turf color, mowing stripes, and calm living grass wisps)
       for (const poly of hole.fairways) {
         ctx.save();
         tracePoly(ctx, poly);
@@ -668,6 +725,25 @@ export function HoleMap({
             ctx.fillRect(0, sy, hole.width, 14);
           }
         }
+
+        // Subtle ambient fairway grass wisps (calm, low-contrast, strictly background)
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.22 * grassAlphaScale).toFixed(3)})`;
+        ctx.lineWidth = 1.05;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        for (let fy = 16; fy < hole.height - 8; fy += 28) {
+          for (let fx = 16; fx < hole.width - 8; fx += 30) {
+            const jx = ((fx * 19 + fy * 7) % 13) - 6;
+            const jy = ((fx * 11 + fy * 23) % 13) - 6;
+            const gx = fx + jx;
+            const gy = fy + jy;
+            const seed = gx * 0.047 + gy * 0.039;
+            const sway = animateAmbience ? Math.sin(ambTime * 1.35 + seed) * 1.75 : 0;
+            ctx.moveTo(gx, gy);
+            ctx.quadraticCurveTo(gx + sway * 0.5, gy - 2.2, gx + sway, gy - 4.2);
+          }
+        }
+        ctx.stroke();
         ctx.restore();
 
         tracePoly(ctx, poly);
@@ -797,13 +873,27 @@ export function HoleMap({
       ctx.textAlign = "center";
       ctx.fillText("PIN", hole.basket.x, hole.basket.y - 13);
 
-      // 8. Trees (course-themed silhouettes & canopies)
+      // 8. Trees (course-themed silhouettes & canopies with calm constant ambient sway; trunks anchored)
       for (const tree of hole.trees) {
         const useAlt = (Math.round(tree.x + tree.y) % 2) === 0;
+        const treeSeed = tree.x * 0.071 + tree.y * 0.053;
+        const swayX = animateAmbience
+          ? Math.sin(ambTime * 1.1 + treeSeed) * 2.2 + Math.sin(ambTime * 0.62 + treeSeed * 1.7) * 0.75
+          : 0;
+        const swayY = animateAmbience ? Math.cos(ambTime * 0.85 + treeSeed * 1.3) * 1.2 : 0;
+        const swayRot = animateAmbience ? Math.sin(ambTime * 0.95 + treeSeed * 0.8) * 0.055 : 0;
+        const swayScale = animateAmbience ? 1 + Math.sin(ambTime * 1.3 + treeSeed * 2.1) * 0.022 : 1;
+
         ctx.beginPath();
-        ctx.arc(tree.x + 4, tree.y + 5, tree.canopyRadius, 0, Math.PI * 2);
+        ctx.arc(tree.x + 4 + swayX * 0.65, tree.y + 5 + swayY * 0.65, tree.canopyRadius * swayScale, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
         ctx.fill();
+
+        ctx.save();
+        ctx.translate(tree.x + swayX, tree.y + swayY);
+        ctx.rotate(swayRot);
+        ctx.scale(swayScale, swayScale);
+        ctx.translate(-tree.x, -tree.y);
 
         if (tree.kind === "pine") {
           const spikes =
@@ -931,6 +1021,7 @@ export function HoleMap({
             ctx.stroke();
           }
         }
+        ctx.restore();
 
         ctx.beginPath();
         ctx.arc(tree.x, tree.y, tree.trunkRadius * 0.72, 0, Math.PI * 2);
@@ -1145,6 +1236,7 @@ export function HoleMap({
     shotHistory,
     obMarkers,
     reducedMotion,
+    ambienceEnabled,
     safeCenterY,
     getAimHandleWorld,
     spawnBurst,

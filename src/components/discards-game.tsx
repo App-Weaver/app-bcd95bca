@@ -6,6 +6,7 @@ import {
   ClipboardList,
   Compass,
   Flag,
+  Leaf,
   Navigation,
   RotateCcw,
   Trophy,
@@ -91,6 +92,7 @@ export function DiscardsGame() {
 
   const [muted, setMutedState] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [ambienceEnabled, setAmbienceEnabled] = useState(true);
 
   // Player / Auth / Meta state
   const [guestId, setGuestId] = useState("guest-init");
@@ -141,6 +143,13 @@ export function DiscardsGame() {
 
       setMutedState(isMuted());
       setReducedMotion(mq.matches);
+      try {
+        const storedAmbience = window.localStorage.getItem("discards_ambience_v1");
+        if (storedAmbience === "off") setAmbienceEnabled(false);
+        else if (storedAmbience === "on") setAmbienceEnabled(true);
+      } catch {
+        // ignore storage errors
+      }
       setGuestId(getOrCreateGuestId());
       const localName = loadGuestDisplayName();
       if (localName) setDisplayName(localName);
@@ -312,6 +321,16 @@ export function DiscardsGame() {
     const next = !muted;
     setMuted(next);
     setMutedState(next);
+  };
+
+  const handleToggleAmbience = () => {
+    const next = !ambienceEnabled;
+    setAmbienceEnabled(next);
+    try {
+      window.localStorage.setItem("discards_ambience_v1", next ? "on" : "off");
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const handleSelectDisc = useCallback((id: string) => {
@@ -901,6 +920,7 @@ export function DiscardsGame() {
         obMarkers={round.obMarkers}
         animatingThrow={animatingThrow}
         reducedMotion={reducedMotion}
+        ambienceEnabled={ambienceEnabled}
         topInsetPx={84}
         bottomInsetPx={dockHeight}
         onAimChange={handleAimChange}
@@ -981,6 +1001,30 @@ export function DiscardsGame() {
             </button>
             <button
               type="button"
+              onClick={handleToggleAmbience}
+              aria-pressed={!reducedMotion && ambienceEnabled}
+              aria-label={
+                reducedMotion
+                  ? "Map ambience disabled by system reduced-motion setting"
+                  : ambienceEnabled
+                    ? "Turn map ambience off"
+                    : "Turn map ambience on"
+              }
+              title={
+                reducedMotion
+                  ? "Map ambience: Off (system Reduced Motion)"
+                  : ambienceEnabled
+                    ? "Map ambience: On — tap to pause foliage & water motion"
+                    : "Map ambience: Off — tap to enable foliage & water motion"
+              }
+              className={`flex h-7 w-7 items-center justify-center rounded-xl transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-8 sm:w-8 ${
+                !reducedMotion && ambienceEnabled ? "text-emerald-300" : "text-slate-400"
+              }`}
+            >
+              <Leaf className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            </button>
+            <button
+              type="button"
               onClick={handleToggleMute}
               aria-label={muted ? "Unmute sound effects" : "Mute sound effects"}
               title={muted ? "Unmute" : "Mute"}
@@ -999,7 +1043,33 @@ export function DiscardsGame() {
                 <RotateCcw className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </button>
               {menuOpen && (
-                <div className="absolute top-10 right-0 z-50 w-48 rounded-xl border border-stone-200 bg-white p-1.5 text-xs font-bold text-slate-800 shadow-xl animate-notice-in">
+                <div className="absolute top-10 right-0 z-50 w-52 rounded-xl border border-stone-200 bg-white p-1.5 text-xs font-bold text-slate-800 shadow-xl animate-notice-in">
+                  <button
+                    type="button"
+                    onClick={handleToggleAmbience}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left hover:bg-stone-100"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Leaf
+                        className={`h-3.5 w-3.5 ${
+                          !reducedMotion && ambienceEnabled ? "text-emerald-600" : "text-slate-400"
+                        }`}
+                      />
+                      Map Ambience
+                    </span>
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
+                        reducedMotion
+                          ? "bg-slate-100 text-slate-500"
+                          : ambienceEnabled
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {reducedMotion ? "Reduced" : ambienceEnabled ? "On" : "Off"}
+                    </span>
+                  </button>
+                  <div className="my-1 border-t border-stone-200" />
                   <button
                     type="button"
                     onClick={() => setConfirmAction({ kind: "restart_hole" })}
