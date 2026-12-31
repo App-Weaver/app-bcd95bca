@@ -56,9 +56,20 @@ export function pointInPolygon(pt: Point, poly: Polygon): boolean {
   return inside;
 }
 
+export function pointInAnyIceZone(pt: Point, hole: HoleDefinition): boolean {
+  if (!hole.iceZones || hole.iceZones.length === 0) return false;
+  for (const ice of hole.iceZones) {
+    if (pointInPolygon(pt, ice)) return true;
+  }
+  return false;
+}
+
 export function classifySurface(pt: Point, hole: HoleDefinition): SurfaceKind {
   if (dist(pt, hole.basket) <= BASKET_RADIUS_FT) {
     return "chains";
+  }
+  if (pointInAnyIceZone(pt, hole)) {
+    return "ice";
   }
   // Fairway takes priority over water OB so island greens (Hole 7) sit cleanly inside lakes!
   for (const fw of hole.fairways) {
@@ -149,6 +160,202 @@ export function getEffectiveCurveFt(
     curveFt -= aimedNearBasket ? 38 : 95;
   }
   return curveFt;
+}
+
+export function computeElevationEffect(
+  hole: HoleDefinition,
+  aimAngleRad: number,
+  powerFt: number,
+): {
+  carryDeltaFt: number;
+  driftLeftFt: number;
+  previewLabel?: string;
+  outcomeNote?: string;
+} {
+  if (!hole.elevation || hole.elevation.gradePct <= 0) {
+    return { carryDeltaFt: 0, driftLeftFt: 0 };
+  }
+  const downRad = (hole.elevation.downhillDeg * Math.PI) / 180;
+  const downX = Math.cos(downRad);
+  const downY = Math.sin(downRad);
+
+  const fwdX = Math.cos(aimAngleRad);
+  const fwdY = Math.sin(aimAngleRad);
+  const leftX = fwdY;
+  const leftY = -fwdX;
+
+  const alongDot = fwdX * downX + fwdY * downY;
+  const leftDot = leftX * downX + leftY * downY;
+  const grade = hole.elevation.gradePct / 100;
+
+  const carryDeltaFt = Math.round(powerFt * grade * alongDot * 1.95);
+  const driftLeftFt = Math.round(powerFt * grade * leftDot * 1.45);
+
+  const parts: string[] = [];
+  if (carryDeltaFt >= 8) {
+    parts.push(`Downhill +${carryDeltaFt} ft`);
+  } else if (carryDeltaFt <= -8) {
+    parts.push(`Uphill ${carryDeltaFt} ft`);
+  }
+  if (Math.abs(driftLeftFt) >= 8) {
+    parts.push(`Slope drift ${Math.abs(driftLeftFt)} ft ${driftLeftFt > 0 ? "L" : "R"}`);
+  }
+
+  let outcomeNote: string | undefined;
+  if (carryDeltaFt >= 8) {
+    outcomeNote = `Slope-assisted (+${carryDeltaFt} ft downhill)`;
+  } else if (carryDeltaFt <= -8) {
+    outcomeNote = `Slope-hindered (${carryDeltaFt} ft uphill)`;
+  } else if (Math.abs(driftLeftFt) >= 8) {
+    outcomeNote = `Sidehill drift (${Math.abs(driftLeftFt)} ft ${driftLeftFt > 0 ? "left" : "right"})`;
+  }
+
+  return {
+    carryDeltaFt,
+    driftLeftFt,
+    previewLabel: parts.length > 0 ? parts.join(" · ") : undefined,
+    outcomeNote,
+  };
+}
+
+export function detectForkRoute(pt: Point, hole: HoleDefinition): string | undefined {
+  if (!hole.forkLabels || hole.forkLabels.length === 0) return undefined;
+  const matches = hole.forkLabels.filter((f) => {
+    const poly = hole.fairways[f.fairwayIndex];
+    return poly ? pointInPolygon(pt, poly) : false;
+  });
+  if (matches.length === 0) return undefined;
+  if (matches.length === 1) return matches[0].label;
+  // If both forks overlap near tee or green, pick whichever fork label anchor is closer
+  let best = matches[0];
+  let bestD = dist(pt, best.pos);
+  for (let i = 1; i < matches.length; i += 1) {
+    const d = dist(pt, matches[i].pos);
+    if (d < bestD) {
+      bestD = d;
+      best = matches[i];
+    }
+  }
+  // Only report route if closer to fork corridor than tee/basket merge
+  return bestD <= 230 ? best.label : undefined;
+}
+
+export function computeIceSlide(
+  touchdown: Point,
+  prevPoint: Point,
+  powerFt: number,
+  rollFt: number,
+  effectiveCurveFt: number,
+  hole: HoleDefinition,
+  captureRadius: number,
+  skipTreeCheck = false,
+): {
+  slidePoints: Point[];
+  slideDistanceFt: number;
+  holedOutOnSlide: boolean;
+  hitTreeOnSlide: { hitPoint: Point; tree: TreeObstacle } | null;
+} {
+  if (!pointInAnyIceZone(touchdown, hole)) {
+    return { slidePoints: [], slideDistanceFt: 0, holedOutOnSlide: false, hitTreeOnSlide: null };
+  }
+
+  let heading = angleBetween(prevPoint, touchdown);
+  const maxSlideFt = Math.min(140, Math.max(48, Math.round(powerFt * 0.34 + rollFt * 0.5)));
+  // Curvature follows throw's natural curve: +curveFt curves left (decreasing angle in canvas coords)
+  const curveRatePerFt = Math.max(
+    -0.011,
+    Math.min(0.011, (effectiveCurveFt / Math.max(120, powerFt)) * 0.024),
+  );
+
+  const stepFt = 4;
+  const slidePoints: Point[] = [];
+  let cur = touchdown;
+  let traveled = 0;
+  let offIceCoastRemaining = -1;
+
+  while (traveled < maxSlideFt) {
+    const nextHeading = heading - curveRatePerFt * stepFt;
+    const next: Point = {
+      x: cur.x + Math.cos(nextHeading) * stepFt,
+      y: cur.y + Math.sin(nextHeading) * stepFt,
+    };
+
+    // Check basket chains capture during slide
+    if (
+      dist(next, hole.basket) <= captureRadius ||
+      segmentCircleHit(cur, next, hole.basket, captureRadius * 0.85)
+    ) {
+      slidePoints.push(hole.basket);
+      traveled += dist(cur, hole.basket);
+      return {
+        slidePoints,
+        slideDistanceFt: Math.round(traveled),
+        holedOutOnSlide: true,
+        hitTreeOnSlide: null,
+      };
+    }
+
+    // Check tree trunk collision during slide
+    if (!skipTreeCheck) {
+      for (const tree of hole.trees) {
+        const hit = segmentCircleHit(cur, next, tree, tree.trunkRadius + 2.5);
+        if (hit) {
+          slidePoints.push(hit);
+          traveled += dist(cur, hit);
+          return {
+            slidePoints,
+            slideDistanceFt: Math.round(traveled),
+            holedOutOnSlide: false,
+            hitTreeOnSlide: { hitPoint: hit, tree },
+          };
+        }
+      }
+    }
+
+    slidePoints.push(next);
+    traveled += stepFt;
+    cur = next;
+    heading = nextHeading;
+
+    const surface = classifySurface(next, hole);
+    if (surface === "water_ob" || surface === "path_ob") {
+      break;
+    }
+
+    if (!pointInAnyIceZone(next, hole)) {
+      if (offIceCoastRemaining < 0) {
+        offIceCoastRemaining = 12;
+      } else {
+        offIceCoastRemaining -= stepFt;
+        if (offIceCoastRemaining <= 0) break;
+      }
+    }
+  }
+
+  return {
+    slidePoints,
+    slideDistanceFt: Math.round(traveled),
+    holedOutOnSlide: false,
+    hitTreeOnSlide: null,
+  };
+}
+
+/**
+ * Prairie course persistent high wind shift between throws: shifts both speed and direction
+ * while staying in a strong 11–21 mph range.
+ */
+export function shiftPrairieWind(
+  current: WindState,
+  baseWind: WindState,
+  rng: () => number = Math.random,
+): WindState {
+  const dirStep = (rng() > 0.5 ? 1 : -1) * (20 + Math.round(rng() * 35));
+  const speedDelta = Math.round((rng() - 0.45) * 6);
+  const nextSpeed = Math.max(11, Math.min(21, Math.round((current.speedMph + baseWind.speedMph) * 0.5) + speedDelta));
+  return {
+    directionDeg: normalizeDeg(current.directionDeg + dirStep),
+    speedMph: nextSpeed,
+  };
 }
 
 export function getEffectiveWind(
@@ -323,30 +530,60 @@ export function computeShotPreview(
   const spreadAlongFt = Math.max(4, Math.round(spread * 1.12));
   const spreadCrossFt = Math.max(4, Math.round(spread * 0.92));
 
+  const elev = computeElevationEffect(hole, aimAngleRad, powerFt);
+  const effectivePowerFt = Math.max(26, powerFt + (aimedNearBasket ? Math.round(elev.carryDeltaFt * 0.4) : elev.carryDeltaFt));
+  const effectiveCurveFt =
+    getEffectiveCurveFt(card.curveFt, effect, aimedNearBasket) +
+    (aimedNearBasket ? Math.round(elev.driftLeftFt * 0.35) : elev.driftLeftFt);
+
   const { flightPoints, rollPoints } = computeFlightArc(
     startPos,
     aimAngleRad,
-    powerFt,
-    getEffectiveCurveFt(card.curveFt, effect, aimedNearBasket),
+    effectivePowerFt,
+    effectiveCurveFt,
     effectiveWind,
     aimedNearBasket ? 0 : rollFt,
   );
 
-  const expectedLanding =
+  const touchdown =
     rollPoints.length > 0
       ? rollPoints[rollPoints.length - 1]
       : flightPoints[flightPoints.length - 1];
-
-  const expectedSurface = classifySurface(expectedLanding, hole);
-  const treeHit = checkFirstTreeHit(flightPoints, hole.trees, startPos);
+  const prevForSlide =
+    rollPoints.length > 1
+      ? rollPoints[rollPoints.length - 2]
+      : flightPoints[Math.max(0, flightPoints.length - 3)] ?? startPos;
 
   const captureRadius =
     BASE_CHAINS_CAPTURE_FT *
     Math.max(1, card.puttBonus || 1) *
     (effect?.kind === "chain_magnet" ? 1.3 : 1);
 
+  const slidePreview = aimedNearBasket
+    ? { slidePoints: [], slideDistanceFt: 0, holedOutOnSlide: false, hitTreeOnSlide: null }
+    : computeIceSlide(
+        touchdown,
+        prevForSlide,
+        effectivePowerFt,
+        rollFt,
+        effectiveCurveFt,
+        hole,
+        captureRadius,
+        false,
+      );
+
+  const expectedLanding =
+    slidePreview.slidePoints.length > 0
+      ? slidePreview.slidePoints[slidePreview.slidePoints.length - 1]
+      : touchdown;
+
+  const expectedSurface = classifySurface(expectedLanding, hole);
+  const treeHit = checkFirstTreeHit(flightPoints, hole.trees, startPos);
+
   const landingToBasket = dist(expectedLanding, hole.basket);
-  const isPuttLine = card.canPutt && landingToBasket <= captureRadius + spreadCrossFt * 1.15;
+  const isPuttLine =
+    (card.canPutt && landingToBasket <= captureRadius + spreadCrossFt * 1.15) ||
+    slidePreview.holedOutOnSlide;
   let puttChancePct = 0;
   if (isPuttLine) {
     const ratio = Math.max(0, 1 - landingToBasket / (captureRadius + spreadCrossFt * 1.2));
@@ -357,6 +594,7 @@ export function computeShotPreview(
   return {
     flightPoints,
     rollPoints,
+    slidePoints: slidePreview.slidePoints.length > 0 ? slidePreview.slidePoints : undefined,
     expectedLanding,
     spreadAlongFt,
     spreadCrossFt,
@@ -366,7 +604,12 @@ export function computeShotPreview(
     isPuttLine,
     puttChancePct,
     fromRough,
-    treeWarning: Boolean(treeHit),
+    treeWarning: Boolean(treeHit) || Boolean(slidePreview.hitTreeOnSlide),
+    slopeCarryDeltaFt: elev.carryDeltaFt || undefined,
+    slopeDriftFt: elev.driftLeftFt || undefined,
+    slopeLabel: elev.previewLabel,
+    aimedRouteLabel: detectForkRoute(expectedLanding, hole) ?? detectForkRoute(touchdown, hole),
+    willSlideOnIce: slidePreview.slidePoints.length > 0,
   };
 }
 
@@ -417,6 +660,12 @@ export function resolveThrow(
   if (effect?.kind === "ground_roller") rollFt += 50;
   if (fromRough && rollFt > 0) rollFt *= 0.72;
 
+  const elev = computeElevationEffect(hole, aimAngleRad, powerFt);
+  const effectivePowerFt = Math.max(26, powerFt + (aimedNearBasket ? Math.round(elev.carryDeltaFt * 0.4) : elev.carryDeltaFt));
+  const effectiveCurveFt =
+    getEffectiveCurveFt(card.curveFt, effect, aimedNearBasket) +
+    (aimedNearBasket ? Math.round(elev.driftLeftFt * 0.35) : elev.driftLeftFt);
+
   const { u, v } = sampleUnitDisk(rng);
   const offsetAlong = u * preview.spreadAlongFt;
   const offsetCross = v * preview.spreadCrossFt;
@@ -424,8 +673,8 @@ export function resolveThrow(
   const { flightPoints: rawFlight, rollPoints: rawRoll } = computeFlightArc(
     startPos,
     aimAngleRad,
-    powerFt,
-    getEffectiveCurveFt(card.curveFt, effect, aimedNearBasket),
+    effectivePowerFt,
+    effectiveCurveFt,
     preview.effectiveWind,
     aimedNearBasket ? 0 : rollFt,
     offsetAlong,
@@ -434,6 +683,8 @@ export function resolveThrow(
 
   let flightPoints = rawFlight;
   let rollPoints = rawRoll;
+  let slidePoints: Point[] = [];
+  let slideDistanceFt = 0;
   let treeHitSpot: Point | undefined;
   let hitTree = false;
 
@@ -471,11 +722,43 @@ export function resolveThrow(
     (card.canPutt ? BASE_CHAINS_CAPTURE_FT * Math.max(1, card.puttBonus || 1) : BASKET_RADIUS_FT) *
     (effect?.kind === "chain_magnet" ? 1.3 : 1);
 
-  const allPts = [...flightPoints, ...rollPoints];
+  // Check if disc lands on a Snow ice zone (and didn't already hit a tree mid-air)
+  let holedOutOnSlide = false;
+  if (!hitTree && !aimedNearBasket) {
+    const preSlideEnd =
+      rollPoints.length > 0
+        ? rollPoints[rollPoints.length - 1]
+        : flightPoints[flightPoints.length - 1];
+    const preSlidePrev =
+      rollPoints.length > 1
+        ? rollPoints[rollPoints.length - 2]
+        : flightPoints[Math.max(0, flightPoints.length - 3)] ?? startPos;
+    const slideResult = computeIceSlide(
+      preSlideEnd,
+      preSlidePrev,
+      effectivePowerFt,
+      rollFt,
+      effectiveCurveFt,
+      hole,
+      captureRadius,
+      false,
+    );
+    if (slideResult.slidePoints.length > 0) {
+      slidePoints = slideResult.slidePoints;
+      slideDistanceFt = slideResult.slideDistanceFt;
+      holedOutOnSlide = slideResult.holedOutOnSlide;
+      if (slideResult.hitTreeOnSlide) {
+        hitTree = true;
+        treeHitSpot = slideResult.hitTreeOnSlide.hitPoint;
+      }
+    }
+  }
+
+  const allPts = [...flightPoints, ...rollPoints, ...slidePoints];
   const finalLanding = allPts[allPts.length - 1];
 
   // Check if the disc finishes or passes closely into chains
-  const landedNearChains = dist(finalLanding, hole.basket) <= captureRadius;
+  const landedNearChains = holedOutOnSlide || dist(finalLanding, hole.basket) <= captureRadius;
   let passedThroughChains = false;
   if (card.canPutt && !hitTree) {
     const tailStart = Math.max(1, Math.floor(allPts.length * 0.65));
@@ -488,14 +771,30 @@ export function resolveThrow(
   }
 
   const strokesBase = currentHoleStrokes + 1;
+  const routeLabel = detectForkRoute(finalLanding, hole);
+  const slopeSuffix = elev.outcomeNote ? ` · ${elev.outcomeNote}` : "";
+  const slideSuffix = slideDistanceFt > 0 ? ` · Slid ${slideDistanceFt} ft on ice` : "";
 
   if (landedNearChains || passedThroughChains) {
-    const clippedFlight = [...flightPoints.slice(0, Math.max(2, flightPoints.length - 2)), hole.basket];
+    const clippedFlight =
+      slidePoints.length > 0
+        ? flightPoints
+        : [...flightPoints.slice(0, Math.max(2, flightPoints.length - 2)), hole.basket];
     const distMoved = Math.round(dist(startPos, hole.basket));
-    const aceText = strokesBase === 1 ? "ACE! Hole-in-one right into the chains!" : "In the chains! Hole complete.";
+    const aceText =
+      strokesBase === 1
+        ? `ACE! Hole-in-one right into the chains!${slideSuffix}${slopeSuffix}`
+        : holedOutOnSlide
+          ? `Slid ${slideDistanceFt} ft on ice straight into the chains! Hole complete.`
+          : `In the chains! Hole complete.${slopeSuffix}`;
     return {
       flightPoints: clippedFlight,
-      rollPoints: [],
+      rollPoints: slidePoints.length > 0 ? rollPoints : [],
+      slidePoints: slidePoints.length > 0 ? slidePoints : undefined,
+      slideDistanceFt: slideDistanceFt || undefined,
+      slopeCarryDeltaFt: elev.carryDeltaFt || undefined,
+      slopeNote: elev.outcomeNote,
+      routeLabel,
       landingPoint: hole.basket,
       nextDiscPos: hole.basket,
       outcome: "chains",
@@ -521,9 +820,18 @@ export function resolveThrow(
     const holeStrokesAfter = strokesBase + 1;
     const obLie = findLastInBoundsPointOnPath(allPts, hole, lastInBoundsPos);
     const remDist = Math.round(dist(obLie, hole.basket));
+    const obPrefix =
+      slideDistanceFt > 0
+        ? `Slid ${slideDistanceFt} ft on ice into ${label}!`
+        : `${label}!`;
     return {
       flightPoints,
       rollPoints,
+      slidePoints: slidePoints.length > 0 ? slidePoints : undefined,
+      slideDistanceFt: slideDistanceFt || undefined,
+      slopeCarryDeltaFt: elev.carryDeltaFt || undefined,
+      slopeNote: elev.outcomeNote,
+      routeLabel,
       landingPoint: clampedLanding,
       nextDiscPos: obLie,
       outcome: surface,
@@ -533,14 +841,14 @@ export function resolveThrow(
       treeHitSpot,
       distanceTraveledFt: distMoved,
       distanceToBasketFt: remDist,
-      message: `${label}! +1 penalty stroke — playing from last in-bounds spot (${remDist} ft to pin).`,
+      message: `${obPrefix} +1 penalty stroke — playing from last in-bounds spot (${remDist} ft to pin).${slopeSuffix}`,
       holedOut: false,
     };
   }
 
   const outcome: ThrowOutcomeKind = hitTree
     ? "tree_hit"
-    : surface === "fairway"
+    : surface === "fairway" || surface === "ice"
       ? "fairway"
       : "rough";
 
@@ -548,18 +856,32 @@ export function resolveThrow(
   let message = "";
   if (hitTree) {
     message =
-      effect?.kind === "tree_shield"
-        ? `Lucky Kick! Glanced off a tree (${distMoved} ft) — ${remDist} ft to pin.`
-        : `Tree Hit! Deflected after ${distMoved} ft — ${remDist} ft to pin.`;
+      slideDistanceFt > 0
+        ? `Slid ${slideDistanceFt} ft on ice into a tree (${distMoved} ft) — ${remDist} ft to pin.${slopeSuffix}`
+        : effect?.kind === "tree_shield"
+          ? `Lucky Kick! Glanced off a tree (${distMoved} ft) — ${remDist} ft to pin.${slopeSuffix}`
+          : `Tree Hit! Deflected after ${distMoved} ft — ${remDist} ft to pin.${slopeSuffix}`;
+  } else if (slideDistanceFt > 0) {
+    message =
+      surface === "ice"
+        ? `Slid ${slideDistanceFt} ft on ice (${distMoved} ft total) — stopped on ice, ${remDist} ft to pin.${slopeSuffix}`
+        : outcome === "fairway"
+          ? `Slid ${slideDistanceFt} ft on ice onto clean fairway (${distMoved} ft) — ${remDist} ft to pin.${slopeSuffix}`
+          : `Slid ${slideDistanceFt} ft on ice into rough (${distMoved} ft) — -12% power next throw, ${remDist} ft to pin.${slopeSuffix}`;
   } else if (outcome === "fairway") {
-    message = `Clean fairway lie (${distMoved} ft) — ${remDist} ft to pin.`;
+    message = `Clean fairway lie (${distMoved} ft) — ${remDist} ft to pin.${slopeSuffix}`;
   } else {
-    message = `Landed in rough (${distMoved} ft) — -12% power next throw, ${remDist} ft to pin.`;
+    message = `Landed in rough (${distMoved} ft) — -12% power next throw, ${remDist} ft to pin.${slopeSuffix}`;
   }
 
   return {
     flightPoints,
     rollPoints,
+    slidePoints: slidePoints.length > 0 ? slidePoints : undefined,
+    slideDistanceFt: slideDistanceFt || undefined,
+    slopeCarryDeltaFt: elev.carryDeltaFt || undefined,
+    slopeNote: elev.outcomeNote,
+    routeLabel,
     landingPoint: clampedLanding,
     nextDiscPos: clampedLanding,
     outcome,

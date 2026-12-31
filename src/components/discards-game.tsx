@@ -62,6 +62,7 @@ import {
   dist,
   formatScoreVsPar,
   resolveThrow,
+  shiftPrairieWind,
   windLabel,
 } from "@/lib/game/physics";
 import type {
@@ -442,23 +443,36 @@ export function DiscardsGame() {
 
       const nextShotHistory = [
         ...prev.shotHistory,
-        [...resolved.flightPoints, ...resolved.rollPoints],
+        [...resolved.flightPoints, ...resolved.rollPoints, ...(resolved.slidePoints ?? [])],
       ];
       const nextObMarkers = resolved.obSpot
         ? [...prev.obMarkers, resolved.obSpot]
         : prev.obMarkers;
 
       const isOb = resolved.outcome === "water_ob" || resolved.outcome === "path_ob";
-      const obLieSurface = isOb ? classifySurface(resolved.nextDiscPos, hole) : null;
+      const landedSurface = classifySurface(resolved.nextDiscPos, hole);
       const nextSurface = isOb
-        ? obLieSurface === "fairway"
-          ? "fairway"
-          : "rough"
+        ? landedSurface === "ice"
+          ? "ice"
+          : landedSurface === "fairway"
+            ? "fairway"
+            : "rough"
         : resolved.outcome === "chains"
           ? "chains"
-          : resolved.outcome === "fairway"
-            ? "fairway"
-            : "rough";
+          : landedSurface === "ice"
+            ? "ice"
+            : resolved.outcome === "fairway"
+              ? "fairway"
+              : "rough";
+
+      const nextWind =
+        hole.highWindShift && !resolved.holedOut
+          ? shiftPrairieWind(effectiveWind, hole.baseWind)
+          : effectiveWind;
+      const windShiftNote =
+        hole.highWindShift && !resolved.holedOut
+          ? ` · Gale shifted to ${nextWind.speedMph} mph ${windLabel(nextWind.directionDeg)}`
+          : "";
 
       const nextLastInBounds = resolved.nextDiscPos;
       const nextAim = resolved.holedOut
@@ -494,7 +508,7 @@ export function DiscardsGame() {
         holeStrokes: resolved.holeStrokesAfter,
         holeObCount: prev.holeObCount + (isOb ? 1 : 0),
         holeTreeHits: prev.holeTreeHits + (resolved.outcome === "tree_hit" ? 1 : 0),
-        wind: effectiveWind,
+        wind: nextWind,
         aimAngleRad: nextAim,
         hand: drawn.hand,
         deck: drawn.deck,
@@ -511,7 +525,7 @@ export function DiscardsGame() {
 
       const shuffleNote = drawn.reshuffled ? " (Deck reshuffled!)" : "";
       setStatusBanner({
-        text: `${resolved.message}${shuffleNote}`,
+        text: `${resolved.message}${windShiftNote}${shuffleNote}`,
         tone:
           resolved.outcome === "chains"
             ? "good"
@@ -818,11 +832,21 @@ export function DiscardsGame() {
   const lieBadge =
     round.currentSurface === "tee"
       ? { label: "TEE", cls: "bg-[#C9683A] text-[#F4EFE1] border-[#2B2A24]" }
-      : round.currentSurface === "fairway"
-        ? { label: "FAIRWAY", cls: "bg-[#A7B57E] text-[#1F352B] border-[#2B2A24]" }
-        : round.currentSurface === "rough"
-          ? { label: "ROUGH (-12%)", cls: "bg-[#D8A24A] text-[#2B2A24] border-[#2B2A24]" }
-          : { label: "CHAINS", cls: "bg-[#D8A24A] text-[#2B2A24] border-[#2B2A24]" };
+      : round.currentSurface === "ice"
+        ? { label: "ICE", cls: "bg-[#CFEAF4] text-[#153644] border-[#2A6B84]" }
+        : round.currentSurface === "fairway"
+          ? { label: "FAIRWAY", cls: "bg-[#A7B57E] text-[#1F352B] border-[#2B2A24]" }
+          : round.currentSurface === "rough"
+            ? { label: "ROUGH (-12%)", cls: "bg-[#D8A24A] text-[#2B2A24] border-[#2B2A24]" }
+            : { label: "CHAINS", cls: "bg-[#D8A24A] text-[#2B2A24] border-[#2B2A24]" };
+  const windStrengthTag =
+    effectiveWind.speedMph >= 16
+      ? "Gale"
+      : effectiveWind.speedMph >= 12
+        ? "High"
+        : effectiveWind.speedMph >= 6
+          ? "Breezy"
+          : "Light";
 
   if (screen === "select") {
     return (
@@ -1082,9 +1106,16 @@ export function DiscardsGame() {
                 aria-hidden="true"
               />
             </div>
-            <div className="leading-tight">
+            <div
+              className="leading-tight"
+              title={
+                currentHole.highWindShift
+                  ? "Prairie persistent high winds shift speed and direction after every throw."
+                  : "Current hole wind speed and direction."
+              }
+            >
               <div className="wpa-display text-[9px] font-bold text-[#345641]">
-                Wind {windModified ? "(FX)" : ""}
+                {windStrengthTag} Wind {windModified ? "(FX)" : currentHole.highWindShift ? "· Shifting" : ""}
               </div>
               <div className="tabular-nums text-[11px] font-extrabold text-[#2B2A24]">
                 {effectiveWind.speedMph === 0
@@ -1093,6 +1124,25 @@ export function DiscardsGame() {
               </div>
             </div>
           </div>
+
+          {currentHole.elevation && (
+            <div
+              className="wpa-tag pointer-events-auto flex items-center gap-1.5 bg-[#F6E9BE] px-2 py-1 text-[10px] font-extrabold text-[#2B2A24]"
+              title="Continuous Mountain slope: uphill throws carry shorter, downhill throws carry farther, and sidehills drift laterally."
+            >
+              <span className="wpa-display text-[#B24C2B]">SLOPE</span>
+              <span>{currentHole.elevation.label}</span>
+            </div>
+          )}
+
+          {currentHole.iceZones && currentHole.iceZones.length > 0 && (
+            <div
+              className="wpa-tag pointer-events-auto flex items-center gap-1.5 bg-[#CFEAF4] px-2 py-1 text-[10px] font-extrabold text-[#153644]"
+              title="Snow hatched ice zones: landing discs slide onward along their natural flight curve."
+            >
+              <span className="wpa-display">ICE ZONES</span>
+            </div>
+          )}
 
           <div className="wpa-tag pointer-events-auto flex items-center gap-1.5 px-2.5 py-1">
             <span className="tabular-nums text-xs font-extrabold text-[#1F352B]">{distToPinFt} ft</span>

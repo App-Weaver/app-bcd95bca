@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Crosshair, Minus, Plus } from "lucide-react";
+import { Crosshair, Info, Minus, Plus, X } from "lucide-react";
 import { getCourseMapTheme, WPA_SWATCHES, type CourseMapTheme } from "@/lib/game/course-themes";
 import type {
   CourseId,
@@ -89,6 +89,7 @@ const SURFACE_BADGE: Record<SurfaceKind, { label: string; color: string; bg: str
   water_ob: { label: "WATER OB (+1)", color: WPA_SWATCHES.cream, bg: WPA_SWATCHES.slateBlue },
   path_ob: { label: "PATH OB (+1)", color: WPA_SWATCHES.cream, bg: WPA_SWATCHES.burntOrange },
   chains: { label: "CHAINS!", color: WPA_SWATCHES.warmInk, bg: WPA_SWATCHES.ochre },
+  ice: { label: "ICE", color: "#153644", bg: "#CFEAF4" },
 };
 
 function tracePoly(ctx: CanvasRenderingContext2D, pts: Point[]) {
@@ -819,6 +820,8 @@ export function HoleMap({
   onThrowAnimationComplete,
   showFirstThrowHint = false,
 }: HoleMapProps) {
+  const [legendOpen, setLegendOpen] = useState(false);
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -953,6 +956,14 @@ export function HoleMap({
           if (p.x + pad > maxX) maxX = p.x + pad;
           if (p.y - pad < minY) minY = p.y - pad;
           if (p.y + pad > maxY) maxY = p.y + pad;
+        }
+        if (currentPreview.slidePoints) {
+          for (const p of currentPreview.slidePoints) {
+            if (p.x - pad < minX) minX = p.x - pad;
+            if (p.x + pad > maxX) maxX = p.x + pad;
+            if (p.y - pad < minY) minY = p.y - pad;
+            if (p.y + pad > maxY) maxY = p.y + pad;
+          }
         }
 
         const spanX = Math.max(140, maxX - minX);
@@ -1132,8 +1143,12 @@ export function HoleMap({
 
       if (anim.active && anim.throwData) {
         const td = anim.throwData;
-        const fullPath = [...td.flightPoints, ...td.rollPoints];
-        const durationMs = Math.min(1150, Math.max(520, 420 + td.distanceTraveledFt * 2.5));
+        const slidePts = td.slidePoints ?? [];
+        const fullPath = [...td.flightPoints, ...td.rollPoints, ...slidePts];
+        const durationMs = Math.min(
+          1500,
+          Math.max(520, 420 + td.distanceTraveledFt * 2.5 + slidePts.length * 14),
+        );
 
         if (anim.startedAt === 0) {
           anim.startedAt = now;
@@ -1151,9 +1166,9 @@ export function HoleMap({
           liveDiscPos = sampled.pos;
           liveTrail = sampled.trail;
 
-          // Subtle mid-air elevation arc during flight (settles to 0 on landing/roll)
+          // Subtle mid-air elevation arc during flight (settles to 0 on landing/roll/ice slide)
           const flightShare =
-            td.rollPoints.length > 0
+            td.rollPoints.length > 0 || slidePts.length > 0
               ? td.flightPoints.length / Math.max(1, fullPath.length)
               : 1;
           if (easedT < flightShare && flightShare > 0) {
@@ -1348,6 +1363,116 @@ export function HoleMap({
       for (const poly of hole.pathOb) {
         const c = polyCentroid(poly);
         drawWpaTag(ctx, "PATH · OB", c.x, c.y, WPA_SWATCHES.cream, WPA_SWATCHES.burntOrange);
+      }
+
+      // 4c. Snow Course Hatched Ice Zones (distinguished by diagonal hatch pattern, crisp border & label)
+      if (hole.iceZones && hole.iceZones.length > 0) {
+        for (const ice of hole.iceZones) {
+          ctx.save();
+          tracePoly(ctx, ice);
+          ctx.fillStyle = "rgba(186, 229, 245, 0.82)";
+          ctx.fill();
+          ctx.clip();
+
+          // Distinct diagonal hatch lines so ice is clear by shape & pattern as well as color
+          ctx.strokeStyle = "rgba(38, 102, 128, 0.36)";
+          ctx.lineWidth = 1.4;
+          for (let d = -hole.height; d < hole.width + hole.height; d += 12) {
+            ctx.beginPath();
+            ctx.moveTo(d, 0);
+            ctx.lineTo(d + hole.height, hole.height);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
+          ctx.lineWidth = 1.1;
+          for (let d = -hole.height; d < hole.width + hole.height; d += 22) {
+            ctx.beginPath();
+            ctx.moveTo(d + hole.height, 0);
+            ctx.lineTo(d, hole.height);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Crisp frosted border
+          ctx.save();
+          tracePoly(ctx, ice);
+          ctx.strokeStyle = "#2A6B84";
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          ctx.restore();
+
+          const c = polyCentroid(ice);
+          drawWpaTag(ctx, "ICE · SLIDE", c.x, c.y, "#E6F6FC", "#153644");
+        }
+      }
+
+      // 4d. Mountain Continuous Elevation Gradient Arrows & Slope Reading
+      if (hole.elevation && hole.elevation.gradePct > 0) {
+        const downRad = (hole.elevation.downhillDeg * Math.PI) / 180;
+        const dx = Math.cos(downRad);
+        const dy = Math.sin(downRad);
+        const arrowSpacing = 128;
+
+        ctx.save();
+        for (let gx = 84; gx <= hole.width - 84; gx += arrowSpacing) {
+          for (let gy = 90; gy <= hole.height - 90; gy += arrowSpacing) {
+            // Draw crisp downhill chevron pair
+            ctx.save();
+            ctx.translate(gx, gy);
+            ctx.rotate(downRad);
+
+            ctx.strokeStyle = "rgba(244, 239, 225, 0.85)";
+            ctx.lineWidth = 3.6;
+            ctx.lineCap = "round";
+            ctx.lineJoin = "round";
+            for (const offset of [-6, 5]) {
+              ctx.beginPath();
+              ctx.moveTo(offset - 6, -7);
+              ctx.lineTo(offset + 2, 0);
+              ctx.lineTo(offset - 6, 7);
+              ctx.stroke();
+            }
+
+            ctx.strokeStyle = WPA_SWATCHES.burntOrange;
+            ctx.lineWidth = 2;
+            for (const offset of [-6, 5]) {
+              ctx.beginPath();
+              ctx.moveTo(offset - 6, -7);
+              ctx.lineTo(offset + 2, 0);
+              ctx.lineTo(offset - 6, 7);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+
+        // Slope banner near tee/mid-hole so gradient is immediately readable
+        const slopeBadgeX = Math.max(88, Math.min(hole.width - 88, hole.tee.x + dx * 44));
+        const slopeBadgeY = Math.max(60, Math.min(hole.height - 40, hole.tee.y - 36 + dy * 12));
+        drawWpaTag(
+          ctx,
+          `SLOPE: ${hole.elevation.label.toUpperCase()}`,
+          slopeBadgeX,
+          slopeBadgeY,
+          "#F6E9BE",
+          WPA_SWATCHES.warmInk,
+        );
+      }
+
+      // 4e. Forked Fairway Route Labels (highlighted when current aim targets that route)
+      if (hole.forkLabels && hole.forkLabels.length > 0) {
+        for (const fork of hole.forkLabels) {
+          const isAimed = preview?.aimedRouteLabel === fork.label;
+          drawWpaTag(
+            ctx,
+            isAimed ? `▸ ${fork.label}` : fork.label,
+            fork.pos.x,
+            fork.pos.y,
+            isAimed ? WPA_SWATCHES.ochre : WPA_SWATCHES.cream,
+            WPA_SWATCHES.warmInk,
+          );
+        }
       }
 
       // 5. Mid-ground Trees (stacked rounded-triangle pines & scalloped-oval deciduous trees,
@@ -1560,6 +1685,39 @@ export function HoleMap({
           ctx.lineDashOffset = 0;
         }
 
+        // Projected Snow ice-slide extension curving beyond touchdown
+        if (preview.slidePoints && preview.slidePoints.length > 0) {
+          const slideStart =
+            preview.rollPoints.length > 0
+              ? preview.rollPoints[preview.rollPoints.length - 1]
+              : preview.flightPoints[preview.flightPoints.length - 1];
+          // Mark touchdown spot before slide begins
+          ctx.beginPath();
+          ctx.arc(slideStart.x, slideStart.y, 3.8, 0, Math.PI * 2);
+          ctx.fillStyle = "#E6F6FC";
+          ctx.fill();
+          ctx.strokeStyle = "#153644";
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(slideStart.x, slideStart.y);
+          for (const sp of preview.slidePoints) {
+            ctx.lineTo(sp.x, sp.y);
+          }
+          ctx.strokeStyle = "#153644";
+          ctx.lineWidth = 4.6;
+          ctx.setLineDash([6, 5]);
+          ctx.lineDashOffset = dashCrawl * 1.1;
+          ctx.stroke();
+
+          ctx.strokeStyle = "#7CE3FF";
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
+        }
+
         ctx.beginPath();
         ctx.arc(preview.expectedLanding.x, preview.expectedLanding.y, 4.5, 0, Math.PI * 2);
         ctx.fillStyle = envStroke;
@@ -1568,11 +1726,14 @@ export function HoleMap({
         ctx.lineWidth = 1.5;
         ctx.stroke();
 
-        const tagText = preview.isPuttLine
+        const baseTag = preview.isPuttLine
           ? `PUTT ~${preview.puttChancePct}%`
           : preview.treeWarning
             ? "TREE RISK"
-            : SURFACE_BADGE[preview.expectedSurface].label;
+            : preview.willSlideOnIce
+              ? `ICE SLIDE · ${SURFACE_BADGE[preview.expectedSurface].label}`
+              : SURFACE_BADGE[preview.expectedSurface].label;
+        const tagText = preview.aimedRouteLabel ? `${baseTag} · ${preview.aimedRouteLabel}` : baseTag;
         drawWpaTag(
           ctx,
           tagText,
@@ -1582,9 +1743,21 @@ export function HoleMap({
             ? WPA_SWATCHES.ochre
             : isObPreview || preview.treeWarning
               ? WPA_SWATCHES.burntOrange
-              : WPA_SWATCHES.cream,
+              : preview.willSlideOnIce
+                ? "#CFEAF4"
+                : WPA_SWATCHES.cream,
           isObPreview || preview.treeWarning ? WPA_SWATCHES.cream : WPA_SWATCHES.warmInk,
         );
+        if (preview.slopeLabel) {
+          drawWpaTag(
+            ctx,
+            preview.slopeLabel.toUpperCase(),
+            preview.expectedLanding.x,
+            preview.expectedLanding.y - preview.spreadCrossFt - 32,
+            "#F6E9BE",
+            WPA_SWATCHES.warmInk,
+          );
+        }
       }
 
       // 6f. Draggable Aim Handle (flat offset shadow + crisp #2B2A24 border)
@@ -1990,7 +2163,81 @@ export function HoleMap({
         >
           <Crosshair className="h-4 w-4" />
         </button>
+        <button
+          type="button"
+          onClick={() => setLegendOpen((open) => !open)}
+          aria-label={legendOpen ? "Hide map legend" : "Show map legend"}
+          aria-expanded={legendOpen}
+          title="Map legend (Slope, Ice, Wind, Forks)"
+          className={`wpa-tag flex h-10 w-10 items-center justify-center transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
+            legendOpen ? "bg-[#D8A24A] text-[#2B2A24]" : ""
+          }`}
+        >
+          <Info className="h-4 w-4" />
+        </button>
       </div>
+
+      {/* Collapsible In-App Map Legend explaining slope arrows, ice zones, high winds & forked routes */}
+      {legendOpen && (
+        <div
+          role="region"
+          aria-label="Map hazard legend"
+          style={{ bottom: `${Math.max(240, bottomInsetPx + 14)}px` }}
+          className="pointer-events-auto absolute right-16 z-30 w-64 max-w-[calc(100vw-5.5rem)] rounded-[6px] border-2 border-[#2B2A24] bg-[#F4EFE1] p-3 text-[#2B2A24] shadow-[4px_4px_0_#2B2A24]"
+        >
+          <div className="mb-2 flex items-center justify-between border-b border-[#2B2A24]/25 pb-1.5">
+            <span className="wpa-display text-xs font-bold tracking-wider text-[#1F352B]">
+              MAP HAZARD LEGEND
+            </span>
+            <button
+              type="button"
+              onClick={() => setLegendOpen(false)}
+              aria-label="Close map legend"
+              className="rounded p-0.5 text-[#2B2A24] hover:bg-[#E6DEC8] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <ul className="space-y-2 text-[11px] leading-snug">
+            <li className="flex items-start gap-2" title="Mountain continuous elevation slope">
+              <span className="mt-0.5 inline-flex h-5 w-6 shrink-0 items-center justify-center rounded border border-[#2B2A24] bg-[#F6E9BE] font-extrabold text-[#B24C2B]">
+                »
+              </span>
+              <span>
+                <strong>Slope Arrows:</strong> Point downhill. Uphill throws carry shorter, downhill bombs go farther, and sidehills drift laterally.
+              </span>
+            </li>
+            <li className="flex items-start gap-2" title="Snow hatched ice zone">
+              <span
+                className="mt-0.5 inline-block h-5 w-6 shrink-0 rounded border border-[#2A6B84]"
+                style={{
+                  backgroundImage:
+                    "repeating-linear-gradient(45deg, #CFEAF4, #CFEAF4 3px, #7BBCD4 3px, #7BBCD4 5px)",
+                }}
+              />
+              <span>
+                <strong>Hatched Ice:</strong> Landing on ice slides your disc onward along its throw curve—watch the dashed cyan slide preview.
+              </span>
+            </li>
+            <li className="flex items-start gap-2" title="Prairie shifting high winds">
+              <span className="mt-0.5 inline-flex h-5 w-6 shrink-0 items-center justify-center rounded border border-[#2B2A24] bg-[#D8E9EE] text-[10px] font-extrabold text-[#244D5A]">
+                16+
+              </span>
+              <span>
+                <strong>High Wind:</strong> Prairie gales blow 13–19 mph and shift direction and speed between throws.
+              </span>
+            </li>
+            <li className="flex items-start gap-2" title="Forked multi-fairway routes">
+              <span className="mt-0.5 inline-flex h-5 w-6 shrink-0 items-center justify-center rounded border border-[#2B2A24] bg-[#D8A24A] text-[10px] font-extrabold text-[#2B2A24]">
+                ▸
+              </span>
+              <span>
+                <strong>Forked Routes:</strong> Aim directly at a labeled fairway to pick your route—the aimed route highlights in gold.
+              </span>
+            </li>
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

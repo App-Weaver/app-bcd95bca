@@ -18,8 +18,26 @@ export type TreeObstacle = {
 export type WindState = {
   /** Direction the wind is blowing TOWARD, in degrees (0 = East, 90 = South, 270 = North) */
   directionDeg: number;
-  /** Wind speed in mph (0–18) */
+  /** Wind speed in mph (0–24) */
   speedMph: number;
+};
+
+export type ElevationGradient = {
+  /** Direction the slope runs DOWNHILL, in degrees (0 = East, 90 = South, 270 = North) */
+  downhillDeg: number;
+  /** Slope steepness in percent (e.g. 6 to 18) */
+  gradePct: number;
+  /** Short human label e.g. "12% Uphill", "14% Downhill", "10% Sidehill" */
+  label: string;
+};
+
+export type FairwayForkLabel = {
+  /** Label shown on the map and preview (e.g. "SAFE ROUTE", "RISKY CUT") */
+  label: string;
+  /** World-space position of the route label pill */
+  pos: Point;
+  /** Index into hole.fairways for this route */
+  fairwayIndex: number;
 };
 
 export type HoleDefinition = {
@@ -37,6 +55,14 @@ export type HoleDefinition = {
   waterOb: Polygon[];
   /** Out-of-bounds gravel/paved path polygons */
   pathOb: Polygon[];
+  /** Optional icy fairway zones where landing discs slide along their curve (Snow course) */
+  iceZones?: Polygon[];
+  /** Optional continuous elevation gradient (Mountain course) */
+  elevation?: ElevationGradient;
+  /** Optional high shifting wind profile (Prairie course) */
+  highWindShift?: boolean;
+  /** Optional forked route labels for multi-fairway holes */
+  forkLabels?: FairwayForkLabel[];
   /** Tree obstacles */
   trees: TreeObstacle[];
   baseWind: WindState;
@@ -50,11 +76,14 @@ export type StandardCourseId =
   | "saltwind-bluffs-9"
   | "granite-peak-9"
   | "redwood-canyon-9"
-  | "serpent-river-9";
+  | "serpent-river-9"
+  | "mountain-9"
+  | "prairie-9"
+  | "snow-9";
 
 export type CourseId = StandardCourseId | "daily-9";
 
-export type CourseDifficulty = "Beginner" | "Easy" | "Standard";
+export type CourseDifficulty = "Beginner" | "Easy" | "Standard" | "Challenging";
 
 export type CourseDefinition = {
   id: CourseId;
@@ -121,7 +150,7 @@ export type EffectCard = {
 
 export type HandCard = DiscThrowCard | EffectCard;
 
-export type SurfaceKind = "tee" | "fairway" | "rough" | "water_ob" | "path_ob" | "chains";
+export type SurfaceKind = "tee" | "fairway" | "rough" | "water_ob" | "path_ob" | "chains" | "ice";
 
 export type ThrowOutcomeKind =
   | "fairway"
@@ -155,11 +184,33 @@ export type ShotPreview = {
   fromRough: boolean;
   /** Whether a tree is directly on the nominal flight line */
   treeWarning: boolean;
+  /** Optional ice slide extension trajectory after touchdown */
+  slidePoints?: Point[];
+  /** Net elevation carry adjustment in feet (+ downhill, - uphill) */
+  slopeCarryDeltaFt?: number;
+  /** Lateral sidehill drift in feet (+ left, - right) */
+  slopeDriftFt?: number;
+  /** Human-readable slope effect for preview HUD */
+  slopeLabel?: string;
+  /** Forked fairway route label the aimed throw lands on, if any */
+  aimedRouteLabel?: string;
+  /** Whether touchdown triggers an ice slide */
+  willSlideOnIce?: boolean;
 };
 
 export type ResolvedThrow = {
   flightPoints: Point[];
   rollPoints: Point[];
+  /** Optional ice slide trajectory after touchdown */
+  slidePoints?: Point[];
+  /** Total distance slid on ice in feet */
+  slideDistanceFt?: number;
+  /** Net elevation carry adjustment in feet */
+  slopeCarryDeltaFt?: number;
+  /** Human-readable slope effect tag */
+  slopeNote?: string;
+  /** Forked route label landed on, if any */
+  routeLabel?: string;
   landingPoint: Point;
   /** Final position of the disc after OB rule (returns to lastInBounds if OB) */
   nextDiscPos: Point;

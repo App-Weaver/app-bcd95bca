@@ -5,6 +5,7 @@ import {
   WHISPERING_WOODS_HOLES,
 } from "./courses-extra";
 import { REDWOOD_CANYON_HOLES, SERPENT_RIVER_HOLES } from "./courses-master";
+import { MOUNTAIN_HOLES, PRAIRIE_HOLES, SNOW_HOLES } from "./courses-hazards";
 import { createSeededRng, getLocalDateKey } from "./daily";
 import type {
   CourseDefinition,
@@ -473,6 +474,9 @@ export const STANDARD_COURSE_IDS: StandardCourseId[] = [
   "granite-peak-9",
   "redwood-canyon-9",
   "serpent-river-9",
+  "mountain-9",
+  "prairie-9",
+  "snow-9",
 ];
 
 export const ALL_COURSE_IDS: CourseId[] = [...STANDARD_COURSE_IDS, "daily-9"];
@@ -534,6 +538,9 @@ const COURSE_TREE_KIND: Record<StandardCourseId, TreeKind> = {
   "granite-peak-9": "pine",
   "redwood-canyon-9": "maple",
   "serpent-river-9": "willow",
+  "mountain-9": "pine",
+  "prairie-9": "oak",
+  "snow-9": "cypress",
 };
 
 /**
@@ -683,6 +690,36 @@ export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
     description: "Marathon winding river-valley fairways with dramatic curves, water crossings, and dense fairway guardians.",
     holes: populateRoughWoodlands(SERPENT_RIVER_HOLES, "serpent-river-9"),
   },
+  "mountain-9": {
+    id: "mountain-9",
+    name: "Mountain",
+    shortName: "Mountain",
+    subtitle: "Elevation Gradients · Par 37",
+    theme: "Elevation Slopes",
+    difficulty: "Challenging",
+    description: "Continuous mountain slopes shorten uphill throws, launch downhill bombs, and drift sidehill shots laterally across forked alpine fairways.",
+    holes: populateRoughWoodlands(MOUNTAIN_HOLES, "mountain-9"),
+  },
+  "prairie-9": {
+    id: "prairie-9",
+    name: "Prairie",
+    shortName: "Prairie",
+    subtitle: "Persistent High Winds · Par 36",
+    theme: "Shifting Gales",
+    difficulty: "Challenging",
+    description: "Relentless 13–19 mph prairie gales that shift speed and direction between holes and throws across long, forked grasslands.",
+    holes: populateRoughWoodlands(PRAIRIE_HOLES, "prairie-9"),
+  },
+  "snow-9": {
+    id: "snow-9",
+    name: "Snow",
+    shortName: "Snow",
+    subtitle: "Icy Curving Slides · Par 37",
+    theme: "Glacier Ice",
+    difficulty: "Challenging",
+    description: "Hatched fairway ice zones send landing discs sliding onward along their natural flight curve through forked winter corridors.",
+    holes: populateRoughWoodlands(SNOW_HOLES, "snow-9"),
+  },
 };
 
 export function getCourse(courseId: CourseId, dailyDate?: string): CourseDefinition {
@@ -772,6 +809,16 @@ export function getCourseUnlockStatus(
   }
 
   const pinecrestParMet = hasMetParOnCourse(meta, "pinecrest-9");
+  if (courseId === "mountain-9" || courseId === "prairie-9" || courseId === "snow-9") {
+    return {
+      unlocked: persistedUnlocked || pinecrestParMet,
+      parMet,
+      bestVsPar,
+      bestStrokes,
+      requirementText: "Finish Pinecrest 9 at par or better (E) to unlock Mountain, Prairie & Snow",
+    };
+  }
+
   if (courseId === "meadowbrook-9" || courseId === "whispering-woods-9") {
     return {
       unlocked: persistedUnlocked || pinecrestParMet,

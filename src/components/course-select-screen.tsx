@@ -10,6 +10,7 @@ import {
   LogIn,
   Mountain,
   Play,
+  Snowflake,
   Sparkles,
   Trees,
   Trophy,
@@ -52,6 +53,7 @@ function DifficultyBadge({ difficulty }: { difficulty: CourseDifficulty }) {
     Beginner: "bg-[#A7B57E] text-[#1F352B]",
     Easy: "bg-[#7AA1AD] text-[#1F352B]",
     Standard: "bg-[#D8A24A] text-[#2B2A24]",
+    Challenging: "bg-[#C9683A] text-[#F4EFE1]",
   };
   return (
     <span
@@ -79,6 +81,12 @@ function CourseThemeIcon({ courseId }: { courseId: StandardCourseId }) {
       return <Trees className="h-4 w-4 text-[#C9683A]" aria-hidden="true" />;
     case "serpent-river-9":
       return <Waves className="h-4 w-4 text-[#4F7B8A]" aria-hidden="true" />;
+    case "mountain-9":
+      return <Mountain className="h-4 w-4 text-[#B24C2B]" aria-hidden="true" />;
+    case "prairie-9":
+      return <Wind className="h-4 w-4 text-[#8A7534]" aria-hidden="true" />;
+    case "snow-9":
+      return <Snowflake className="h-4 w-4 text-[#2A6B84]" aria-hidden="true" />;
   }
 }
 
@@ -435,6 +443,34 @@ export function CourseSelectScreen({
                 course={STANDARD_COURSES["serpent-river-9"]}
                 meta={meta}
                 isNewlyUnlocked={newlyUnlockedCourses.includes("serpent-river-9")}
+                onSelect={onStartCourse}
+              />
+            </div>
+          </section>
+
+          {/* Tier 6: Challenging Hazard Courses — Mountain, Prairie & Snow (Unlock Together) */}
+          <section aria-label="Challenging hazard courses">
+            <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#F4EFE1]">
+              <span>6. Challenging — Mountain, Prairie &amp; Snow (Unlock Together)</span>
+              <span className="h-[2px] flex-1 bg-[#C9683A]" />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <CourseCard
+                course={STANDARD_COURSES["mountain-9"]}
+                meta={meta}
+                isNewlyUnlocked={newlyUnlockedCourses.includes("mountain-9")}
+                onSelect={onStartCourse}
+              />
+              <CourseCard
+                course={STANDARD_COURSES["prairie-9"]}
+                meta={meta}
+                isNewlyUnlocked={newlyUnlockedCourses.includes("prairie-9")}
+                onSelect={onStartCourse}
+              />
+              <CourseCard
+                course={STANDARD_COURSES["snow-9"]}
+                meta={meta}
+                isNewlyUnlocked={newlyUnlockedCourses.includes("snow-9")}
                 onSelect={onStartCourse}
               />
             </div>
