@@ -1,25 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { Layers, RefreshCw, Target } from "lucide-react";
 import {
-  ChevronLeft,
-  ChevronRight,
-  Layers,
-  RefreshCw,
-  Sparkles,
-  Target,
-  X,
-} from "lucide-react";
-import {
-  DiscShapeBadge,
-  EffectIllustration,
   FullDiscCardFace,
   FullEffectCardFace,
   PhoneFanRestFace,
 } from "@/components/card-faces";
-import { DISC_LABELS, getEffectAccent, THROW_LABELS } from "@/lib/game/cards";
-import { radToCompassDeg } from "@/lib/game/physics";
-import type { DiscThrowCard, EffectCard, HandCard, ShotPreview } from "@/lib/game/types";
+import { DISC_LABELS, THROW_LABELS } from "@/lib/game/cards";
+import type { DiscThrowCard, EffectCard, HandCard } from "@/lib/game/types";
 
 type ControlDeckProps = {
   hand: HandCard[];
@@ -27,18 +16,12 @@ type ControlDeckProps = {
   discardCount: number;
   selectedDiscId: string | null;
   selectedEffectId: string | null;
-  aimAngleRad: number;
-  preview: ShotPreview | null;
+  dealKey: number;
   disabled: boolean;
   onSelectDisc: (id: string) => void;
   onSelectEffect: (id: string) => void;
-  onRotateAim: (deltaDeg: number) => void;
   onThrow: () => void;
   onDiscardHand: () => void;
-  onAskCaddy: () => void;
-  caddyLoading: boolean;
-  caddyMessage: string | null;
-  onClearCaddy: () => void;
 };
 
 // Gentle fan-arc geometry for 7 cards on phones
@@ -62,18 +45,12 @@ export function ControlDeck({
   discardCount,
   selectedDiscId,
   selectedEffectId,
-  aimAngleRad,
-  preview,
+  dealKey,
   disabled,
   onSelectDisc,
   onSelectEffect,
-  onRotateAim,
   onThrow,
   onDiscardHand,
-  onAskCaddy,
-  caddyLoading,
-  caddyMessage,
-  onClearCaddy,
 }: ControlDeckProps) {
   // Phone picker: which card is currently risen into the full-size readable card above the fan
   const [inspectedCardId, setInspectedCardId] = useState<string | null>(null);
@@ -99,40 +76,24 @@ export function ControlDeck({
     (hand.find((c) => c.id === selectedEffectId && c.cardType === "effect") as EffectCard | undefined) ?? null;
   const inspectedCard: HandCard | null = hand.find((c) => c.id === inspectedCardId) ?? null;
 
-  const selectedDiscMeta = selectedDisc ? DISC_LABELS[selectedDisc.discType] : null;
-  const selectedEffectAccent = selectedEffect ? getEffectAccent(selectedEffect.kind) : null;
-  const compassDeg = radToCompassDeg(aimAngleRad);
+  const isFreeRedraw = hand.length > 0 && hand.every((card) => card.cardType === "effect");
 
-  const expectedLabel = preview
-    ? preview.isPuttLine
-      ? `Putt ${preview.puttChancePct}%`
-      : preview.expectedSurface === "water_ob"
-        ? "Water OB"
-        : preview.expectedSurface === "path_ob"
-          ? "Path OB"
-          : preview.expectedSurface === "rough"
-            ? "Rough"
-            : "Fairway"
-    : "No card";
+  // Dismiss any held phone inspection card if the hand changes or interaction becomes disabled
+  useEffect(() => {
+    clearHoldTimer();
+    isPointerDownOnFanRef.current = false;
+    isHoldInspectingRef.current = false;
+    holdStartCardIdRef.current = null;
+    if (disabled) {
+      const t = window.setTimeout(() => setInspectedCardId(null), 0);
+      return () => window.clearTimeout(t);
+    }
+  }, [disabled, hand, clearHoldTimer]);
 
-  const handleActivateCard = useCallback(
-    (card: HandCard) => {
-      if (disabled) return;
-      if (card.cardType === "disc") {
-        const isAlreadySelected = selectedDiscId === card.id;
-        onSelectDisc(card.id);
-        if (isAlreadySelected) {
-          setInspectedCardId(null);
-        }
-      } else {
-        onSelectEffect(card.id);
-      }
-    },
-    [disabled, selectedDiscId, onSelectDisc, onSelectEffect],
-  );
+  useEffect(() => () => clearHoldTimer(), [clearHoldTimer]);
 
   // Quick tap/click on a phone fan card selects/deselects directly without showing the details popup.
-  // Holding down (>= HOLD_INSPECT_MS) shows the enlarged card details until released.
+  // Holding down for HOLD_INSPECT_MS reveals the enlarged full-detail card; releasing closes it.
   const handlePhoneCardPointerDown = useCallback(
     (card: HandCard) => {
       if (disabled) return;
@@ -141,12 +102,11 @@ export function ControlDeck({
       isHoldInspectingRef.current = false;
       suppressNextClickRef.current = false;
       holdStartCardIdRef.current = card.id;
-
       holdTimerRef.current = window.setTimeout(() => {
-        holdTimerRef.current = null;
         if (!isPointerDownOnFanRef.current) return;
         isHoldInspectingRef.current = true;
-        setInspectedCardId(card.id);
+        suppressNextClickRef.current = true;
+        setInspectedCardId(holdStartCardIdRef.current);
       }, HOLD_INSPECT_MS);
     },
     [disabled, clearHoldTimer],
@@ -154,37 +114,38 @@ export function ControlDeck({
 
   const endPhoneHold = useCallback(() => {
     clearHoldTimer();
+    const wasHolding = isHoldInspectingRef.current;
     isPointerDownOnFanRef.current = false;
+    isHoldInspectingRef.current = false;
     holdStartCardIdRef.current = null;
-    if (isHoldInspectingRef.current) {
-      isHoldInspectingRef.current = false;
-      suppressNextClickRef.current = true;
+    if (wasHolding) {
       setInspectedCardId(null);
       window.setTimeout(() => {
         suppressNextClickRef.current = false;
-      }, 120);
+      }, 60);
     }
   }, [clearHoldTimer]);
 
-  // Global pointerup/pointercancel ensures hold preview closes even if finger releases off-card
-  useEffect(() => {
-    window.addEventListener("pointerup", endPhoneHold);
-    window.addEventListener("pointercancel", endPhoneHold);
-    return () => {
-      clearHoldTimer();
-      window.removeEventListener("pointerup", endPhoneHold);
-      window.removeEventListener("pointercancel", endPhoneHold);
-    };
-  }, [endPhoneHold, clearHoldTimer]);
+  const handleActivateCard = useCallback(
+    (card: HandCard) => {
+      if (disabled) return;
+      if (card.cardType === "disc") {
+        onSelectDisc(card.id);
+      } else {
+        onSelectEffect(card.id);
+      }
+    },
+    [disabled, onSelectDisc, onSelectEffect],
+  );
 
   const handlePhoneFanCardClick = useCallback(
     (card: HandCard) => {
       if (disabled) return;
-      clearHoldTimer();
       if (suppressNextClickRef.current) {
         suppressNextClickRef.current = false;
         return;
       }
+      clearHoldTimer();
       setInspectedCardId(null);
       handleActivateCard(card);
     },
@@ -195,118 +156,65 @@ export function ControlDeck({
   const handlePhoneFanPointerMove = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (!isPointerDownOnFanRef.current || disabled) return;
-      const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
       const cardEl = hit?.closest("[data-fan-card-id]") as HTMLElement | null;
       const cardId = cardEl?.dataset.fanCardId;
-      if (!cardId) return;
-      const card = hand.find((c) => c.id === cardId);
-      if (!card) return;
-
-      if (isHoldInspectingRef.current) {
-        if (cardId !== inspectedCardId) {
-          setInspectedCardId(card.id);
+      if (cardId && cardId !== holdStartCardIdRef.current) {
+        holdStartCardIdRef.current = cardId;
+        if (!isHoldInspectingRef.current) {
+          clearHoldTimer();
+          isHoldInspectingRef.current = true;
+          suppressNextClickRef.current = true;
         }
-      } else if (holdStartCardIdRef.current && cardId !== holdStartCardIdRef.current) {
-        // User slid onto a neighboring card -> switch straight into hold-to-inspect mode
-        clearHoldTimer();
-        isHoldInspectingRef.current = true;
-        setInspectedCardId(card.id);
+        setInspectedCardId(cardId);
       }
     },
-    [disabled, hand, inspectedCardId, clearHoldTimer],
+    [disabled, clearHoldTimer],
   );
 
-  const handleAimButton = useCallback(
-    (deltaDeg: number) => {
-      setInspectedCardId(null);
-      onRotateAim(deltaDeg);
-    },
-    [onRotateAim],
-  );
-
-  const handleDropEffect = useCallback(() => {
-    if (selectedEffectId) {
-      onSelectEffect(selectedEffectId);
-    }
-  }, [selectedEffectId, onSelectEffect]);
-
-  const handleDeselectDisc = useCallback(() => {
-    if (selectedDiscId) {
-      onSelectDisc(selectedDiscId);
-      setInspectedCardId(null);
-    }
-  }, [selectedDiscId, onSelectDisc]);
-
-  // Escape dismisses risen phone card first, then deselects active disc
+  // Close held inspection card if pointer is released outside the fan
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (inspectedCardId) {
-        e.preventDefault();
-        setInspectedCardId(null);
-      } else if (selectedDiscId) {
-        e.preventDefault();
-        onSelectDisc(selectedDiscId);
+    const onGlobalPointerUp = () => {
+      if (isPointerDownOnFanRef.current || isHoldInspectingRef.current) {
+        endPhoneHold();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [inspectedCardId, selectedDiscId, onSelectDisc]);
+    window.addEventListener("pointerup", onGlobalPointerUp);
+    window.addEventListener("pointercancel", onGlobalPointerUp);
+    return () => {
+      window.removeEventListener("pointerup", onGlobalPointerUp);
+      window.removeEventListener("pointercancel", onGlobalPointerUp);
+    };
+  }, [endPhoneHold]);
 
   // Arrow-key navigation card-to-card along the fan or desktop dock
-  const handleCardKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLButtonElement>, index: number, mode: "phone" | "desktop") => {
-      if (hand.length <= 1) return;
-      const refs = mode === "phone" ? phoneCardRefs : desktopCardRefs;
-      if (e.key === "ArrowRight") {
-        e.preventDefault();
-        e.stopPropagation();
-        const nextIdx = (index + 1) % hand.length;
-        refs.current[nextIdx]?.focus();
-        if (mode === "phone" && inspectedCardId) {
-          setInspectedCardId(hand[nextIdx]?.id ?? null);
-        }
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        e.stopPropagation();
-        const prevIdx = (index - 1 + hand.length) % hand.length;
-        refs.current[prevIdx]?.focus();
-        if (mode === "phone" && inspectedCardId) {
-          setInspectedCardId(hand[prevIdx]?.id ?? null);
-        }
-      }
-    },
-    [hand, inspectedCardId],
-  );
+  const handleCardKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+    mode: "phone" | "desktop",
+  ) => {
+    const refs = mode === "phone" ? phoneCardRefs.current : desktopCardRefs.current;
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      e.stopPropagation();
+      const next = (idx + 1) % hand.length;
+      refs[next]?.focus();
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      e.stopPropagation();
+      const prev = (idx - 1 + hand.length) % hand.length;
+      refs[prev]?.focus();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setInspectedCardId(null);
+    }
+  };
 
   return (
     <section
-      aria-label="Shot aim controls and 7-card hand"
+      aria-label="7-card hand and throw controls"
       className="pointer-events-none relative flex w-full flex-col justify-end bg-gradient-to-t from-[#1F352B]/90 via-[#1F352B]/45 to-transparent px-2 pt-2 pb-[max(0.45rem,env(safe-area-inset-bottom))] md:px-4"
     >
-      {/* Optional AI Caddy tip */}
-      {caddyMessage && (
-        <div className="pointer-events-auto mx-auto mb-2 w-full max-w-xl">
-          <div
-            role="status"
-            className="wpa-tag animate-notice-in flex items-start justify-between gap-2 px-3 py-2 text-xs text-[#2B2A24]"
-          >
-            <div className="leading-snug">
-              <span className="wpa-display font-bold text-[#C9683A]">AI Caddy · </span>
-              <span className="font-semibold">{caddyMessage}</span>
-            </div>
-            <button
-              type="button"
-              onClick={onClearCaddy}
-              aria-label="Dismiss AI Caddy tip"
-              className="shrink-0 rounded-[4px] border border-[#2B2A24]/30 bg-[#E6DEC8] p-1 text-[#2B2A24] hover:bg-[#D5C5A3] focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* PHONE ONLY: Risen Full-Size Readable Card while holding down on a card in the fan */}
       {inspectedCard && (
         <div className="pointer-events-none card-no-select mx-auto mb-2 flex w-full max-w-[260px] flex-col items-center select-none md:hidden">
@@ -336,162 +244,153 @@ export function ControlDeck({
         </div>
       )}
 
-      {/* Aim & Throw Bar — visually tied to the selected card, always reachable with a thumb */}
-      <div className="pointer-events-auto mx-auto flex w-full max-w-6xl flex-col gap-1.5">
-        {/* Status / Armed-Effect / Selected-Card Tie-In Row */}
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-            {/* Selected Disc Pill (visually tied to aim control) */}
-            {selectedDisc && selectedDiscMeta ? (
-              <div className="wpa-tag flex min-h-[40px] items-center gap-1.5 pr-1 pl-2.5 text-xs font-extrabold text-[#2B2A24]">
-                <DiscShapeBadge
-                  type={selectedDisc.discType}
-                  color={selectedDiscMeta.color}
-                  className="h-3.5 w-3.5 shrink-0"
-                />
-                <span className="wpa-display truncate text-xs text-[#1F352B]">{selectedDisc.shortName}</span>
-                <span className="tabular-nums rounded-[3px] border border-[#2B2A24]/40 bg-[#E6DEC8] px-1.5 py-0.5 text-[11px] font-bold text-[#2B2A24]">
-                  {compassDeg}° · {expectedLabel}
-                </span>
-                <button
-                  type="button"
-                  onClick={handleDeselectDisc}
-                  disabled={disabled}
-                  aria-label={`Deselect ${selectedDisc.shortName}`}
-                  title="Deselect card (no penalty)"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24]/30 bg-[#E6DEC8] text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="wpa-tag flex min-h-[40px] items-center gap-1.5 px-2.5 text-xs font-bold text-[#2B2A24]">
-                <span className="tabular-nums">{compassDeg}°</span>
-                <span className="text-[#75966B]">·</span>
-                <span className="wpa-display text-xs text-[#345641]">Pick a disc card to aim</span>
-              </div>
-            )}
+      <div className="pointer-events-auto mx-auto flex w-full max-w-6xl flex-col gap-2">
+        {/* PHONE FAN-ARC PICKER (< md): tap to pick, hold down to read enlarged card details */}
+        <div
+          role="group"
+          aria-label="7-card fan hand: tap a card to select, hold down to inspect details, arrow keys to browse, Enter or Space to pick"
+          onPointerMove={handlePhoneFanPointerMove}
+          onPointerUp={endPhoneHold}
+          onPointerCancel={endPhoneHold}
+          onContextMenu={(e) => e.preventDefault()}
+          className="card-no-select relative mb-3 flex h-[136px] w-full touch-none items-end justify-center overflow-visible pt-1 select-none md:hidden"
+        >
+          <div className="flex w-full items-end justify-center px-1">
+            {hand.map((card, idx) => {
+              const isSelected = card.cardType === "disc" && selectedDiscId === card.id;
+              const isArmed = card.cardType === "effect" && selectedEffectId === card.id;
+              const isInspected = inspectedCardId === card.id;
+              const rot = PHONE_FAN_ROTATIONS[idx] ?? 0;
+              const yOff = PHONE_FAN_Y_OFFSETS[idx] ?? 0;
+              const fanAnimStyle = {
+                "--fan-from-x": `${(3 - idx) * 28}px`,
+                "--fan-from-rot": `${-rot}deg`,
+                animationDelay: `${idx * 38}ms`,
+                zIndex: isInspected ? 30 : isSelected || isArmed ? 20 : 10 + idx,
+              } as CSSProperties;
 
-            {/* Armed Effect Pill with obvious Drop button (at most 1 armed at a time) */}
-            {selectedEffect && selectedEffectAccent && (
-              <div
-                className="wpa-tag flex min-h-[40px] min-w-0 items-center gap-1.5 pr-1 pl-2 text-xs font-extrabold"
-                style={{
-                  backgroundColor: selectedEffectAccent.bg,
-                  borderColor: "#2B2A24",
-                  color: selectedEffectAccent.text,
-                }}
-              >
-                <EffectIllustration
-                  kind={selectedEffect.kind}
-                  color={selectedEffectAccent.text}
-                  className="h-4 w-4 shrink-0"
-                />
-                <span className="wpa-display truncate text-xs">
-                  {selectedEffect.name} ({selectedEffect.shortTag})
-                </span>
-                <button
-                  type="button"
-                  onClick={handleDropEffect}
-                  disabled={disabled}
-                  aria-label={`Drop armed effect ${selectedEffect.name}`}
-                  className="wpa-display flex h-7 shrink-0 items-center gap-0.5 rounded-[4px] border border-[#2B2A24] bg-[#F4EFE1] px-1.5 text-[10px] font-bold text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
-                >
-                  <X className="h-3 w-3" aria-hidden="true" />
-                  Drop
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            <div
-              className="wpa-tag hidden min-h-[40px] items-center gap-1 px-2.5 text-xs font-bold text-[#2B2A24] sm:flex"
-              title="Shared deck / discard pile (reshuffles automatically)"
-            >
-              <Layers className="h-3.5 w-3.5 text-[#345641]" aria-hidden="true" />
-              <span className="tabular-nums">
-                {deckCount}/{discardCount}
-              </span>
-            </div>
-
-            {(() => {
-              const isFreeRedraw =
-                hand.length > 0 && hand.every((card) => card.cardType === "effect");
               return (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setInspectedCardId(null);
-                    onDiscardHand();
-                  }}
-                  disabled={disabled}
-                  title={
-                    isFreeRedraw
-                      ? "Only effect cards in hand — discard hand and draw 7 new cards for free"
-                      : "Discard current hand and draw 7 new cards (+1 stroke penalty)"
-                  }
-                  aria-label={
-                    isFreeRedraw
-                      ? "Redraw hand for free (only effect cards in hand)"
-                      : "Redraw hand (+1 stroke penalty)"
-                  }
-                  className="wpa-tag flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 px-2.5 text-xs font-extrabold transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
+                <div
+                  key={`${dealKey}-${card.id}`}
+                  style={fanAnimStyle}
+                  className="animate-card-fan-in relative -mx-[12px] shrink-0"
                 >
-                  <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#345641]" aria-hidden="true" />
-                  <span className="wpa-display text-xs">Redraw</span>
-                  <span
-                    className={`rounded-[3px] border border-[#2B2A24] px-1 py-0.5 text-[10px] leading-none font-black ${
-                      isFreeRedraw
-                        ? "bg-[#A7B57E] text-[#1F352B]"
-                        : "bg-[#D8A24A] text-[#2B2A24]"
+                  <button
+                    ref={(el) => {
+                      phoneCardRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    draggable={false}
+                    data-fan-card-id={card.id}
+                    onPointerDown={() => handlePhoneCardPointerDown(card)}
+                    onClick={() => handlePhoneFanCardClick(card)}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onKeyDown={(e) => handleCardKeyDown(e, idx, "phone")}
+                    disabled={disabled}
+                    aria-pressed={isSelected || isArmed}
+                    aria-label={getCardAriaLabel(card, idx, isSelected, isArmed)}
+                    style={{
+                      transform: `translateY(${isInspected ? -8 : yOff}px) rotate(${rot}deg)`,
+                    }}
+                    className={`card-no-select relative block h-[122px] w-[74px] select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
+                      card.cardType === "effect"
+                        ? isArmed
+                          ? "card-effect-selected"
+                          : "drop-shadow-[2px_2px_0_#1F352B]"
+                        : "rounded-[6px]"
+                    } ${
+                      card.cardType === "disc"
+                        ? isSelected
+                          ? "ring-2 ring-[#D8A24A] shadow-[3px_3px_0_#C9683A]"
+                          : isInspected
+                            ? "ring-2 ring-[#F4EFE1] shadow-[3px_3px_0_#1F352B]"
+                            : "shadow-[2px_2px_0_#1F352B]"
+                        : ""
                     }`}
                   >
-                    {isFreeRedraw ? "Free" : "+1"}
-                  </span>
-                </button>
+                    <PhoneFanRestFace card={card} selected={isSelected} armed={isArmed} />
+                  </button>
+                </div>
               );
-            })()}
-
-            <button
-              type="button"
-              onClick={onAskCaddy}
-              disabled={disabled || caddyLoading}
-              title="Ask AI Caddy for shot advice"
-              aria-label="Ask AI Caddy"
-              className="wpa-tag flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 px-2.5 text-xs font-bold text-[#1F352B] transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[#C9683A]" aria-hidden="true" />
-              <span className="wpa-display hidden text-xs sm:inline">{caddyLoading ? "Reading…" : "Caddy"}</span>
-            </button>
+            })}
           </div>
         </div>
 
-        {/* Primary Throw Action Flanked by Aim Controls — WPA Parchment & Terracotta CTA */}
+        {/* DESKTOP DOCKED ROW (>= md): large full-face cards at rest with fan-in deal animation */}
         <div
           role="group"
-          aria-label="Throw action and aim adjustment controls"
-          className="wpa-tag flex w-full items-center gap-1 p-1"
+          aria-label="7-card docked hand: press Left and Right arrow keys to browse cards, Enter or Space to select"
+          onContextMenu={(e) => e.preventDefault()}
+          className="card-no-select hidden h-[212px] w-full overflow-hidden select-none md:block"
         >
-          <button
-            type="button"
-            onClick={() => handleAimButton(-10)}
-            disabled={disabled}
-            aria-label="Rotate aim 10 degrees left"
-            className="tabular-nums flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] px-2 text-xs font-extrabold text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
-          >
-            -10°
-          </button>
-          <button
-            type="button"
-            onClick={() => handleAimButton(-2)}
-            disabled={disabled}
-            aria-label="Rotate aim 2 degrees left"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
+          <div className="grid w-full grid-cols-7 gap-2 pt-1">
+            {hand.map((card, idx) => {
+              const isSelected = card.cardType === "disc" && selectedDiscId === card.id;
+              const isArmed = card.cardType === "effect" && selectedEffectId === card.id;
+              const desktopFanStyle = {
+                "--fan-from-x": `${(3 - idx) * 32}px`,
+                "--fan-from-rot": `${(idx - 3) * 4}deg`,
+                animationDelay: `${idx * 35}ms`,
+              } as CSSProperties;
 
+              return (
+                <div
+                  key={`${dealKey}-${card.id}`}
+                  style={desktopFanStyle}
+                  className="animate-card-fan-in w-full"
+                >
+                  <button
+                    ref={(el) => {
+                      desktopCardRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    draggable={false}
+                    onClick={() => handleActivateCard(card)}
+                    onContextMenu={(e) => e.preventDefault()}
+                    onKeyDown={(e) => handleCardKeyDown(e, idx, "desktop")}
+                    disabled={disabled}
+                    aria-pressed={isSelected || isArmed}
+                    aria-label={getCardAriaLabel(card, idx, isSelected, isArmed)}
+                    className={`card-no-select group relative h-[204px] w-full text-left select-none transition duration-150 ease-out active:translate-y-0 disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1F352B] focus-visible:outline-none ${
+                      card.cardType === "effect"
+                        ? isArmed
+                          ? "card-effect-selected -translate-y-1.5"
+                          : "drop-shadow-[2px_3px_0_#1F352B] hover:-translate-y-1"
+                        : "rounded-[6px]"
+                    } ${
+                      card.cardType === "disc"
+                        ? isSelected
+                          ? "-translate-y-1.5 ring-2 ring-[#D8A24A] shadow-[3px_4px_0_#C9683A]"
+                          : "shadow-[2px_3px_0_#1F352B] hover:-translate-y-1 hover:ring-2 hover:ring-[#D8A24A]/80"
+                        : ""
+                    }`}
+                  >
+                    {card.cardType === "disc" ? (
+                      <FullDiscCardFace
+                        card={card}
+                        selected={isSelected}
+                        shortcutLabel={String(idx + 1)}
+                      />
+                    ) : (
+                      <FullEffectCardFace
+                        card={card}
+                        armed={isArmed}
+                        shortcutLabel={String(idx + 1)}
+                      />
+                    )}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Bottom Action Row BELOW the cards: Throw CTA + Redraw + Deck count */}
+        <div
+          role="group"
+          aria-label="Throw and redraw controls"
+          className="flex w-full items-center gap-1.5"
+        >
           <button
             type="button"
             onClick={() => {
@@ -513,141 +412,44 @@ export function ControlDeck({
 
           <button
             type="button"
-            onClick={() => handleAimButton(2)}
+            onClick={() => {
+              setInspectedCardId(null);
+              onDiscardHand();
+            }}
             disabled={disabled}
-            aria-label="Rotate aim 2 degrees right"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
+            title={
+              isFreeRedraw
+                ? "Only effect cards in hand — discard hand and draw 7 new cards for free"
+                : "Discard current hand and draw 7 new cards (+1 stroke penalty)"
+            }
+            aria-label={
+              isFreeRedraw
+                ? "Redraw hand for free (only effect cards in hand)"
+                : "Redraw hand (+1 stroke penalty)"
+            }
+            className="wpa-tag flex h-11 shrink-0 items-center justify-center gap-1 px-3 text-xs font-extrabold transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
           >
-            <ChevronRight className="h-4 w-4" />
+            <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#345641]" aria-hidden="true" />
+            <span className="wpa-display text-xs">Redraw</span>
+            <span
+              className={`rounded-[3px] border border-[#2B2A24] px-1 py-0.5 text-[10px] leading-none font-black ${
+                isFreeRedraw
+                  ? "bg-[#A7B57E] text-[#1F352B]"
+                  : "bg-[#D8A24A] text-[#2B2A24]"
+              }`}
+            >
+              {isFreeRedraw ? "Free" : "+1"}
+            </span>
           </button>
-          <button
-            type="button"
-            onClick={() => handleAimButton(10)}
-            disabled={disabled}
-            aria-label="Rotate aim 10 degrees right"
-            className="tabular-nums flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] px-2 text-xs font-extrabold text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
+
+          <div
+            className="wpa-tag hidden h-11 shrink-0 items-center gap-1 px-2.5 text-xs font-bold text-[#2B2A24] sm:flex"
+            title="Shared deck / discard pile (reshuffles automatically)"
           >
-            +10°
-          </button>
-        </div>
-
-        {/* PHONE FAN-ARC PICKER (< md): tap to pick, hold down to read enlarged card details */}
-        <div
-          role="group"
-          aria-label="7-card fan hand: tap a card to select, hold down to inspect details, arrow keys to browse, Enter or Space to pick"
-          onPointerMove={handlePhoneFanPointerMove}
-          onPointerUp={endPhoneHold}
-          onPointerCancel={endPhoneHold}
-          onContextMenu={(e) => e.preventDefault()}
-          className="card-no-select relative flex h-[136px] w-full touch-none items-end justify-center overflow-visible pt-1 select-none md:hidden"
-        >
-          <div className="flex w-full items-end justify-center px-1">
-            {hand.map((card, idx) => {
-              const isSelected = card.cardType === "disc" && selectedDiscId === card.id;
-              const isArmed = card.cardType === "effect" && selectedEffectId === card.id;
-              const isInspected = inspectedCardId === card.id;
-              const rot = PHONE_FAN_ROTATIONS[idx] ?? 0;
-              const yOff = PHONE_FAN_Y_OFFSETS[idx] ?? 0;
-
-              return (
-                <button
-                  key={card.id}
-                  ref={(el) => {
-                    phoneCardRefs.current[idx] = el;
-                  }}
-                  type="button"
-                  draggable={false}
-                  data-fan-card-id={card.id}
-                  onPointerDown={() => handlePhoneCardPointerDown(card)}
-                  onClick={() => handlePhoneFanCardClick(card)}
-                  onContextMenu={(e) => e.preventDefault()}
-                  onKeyDown={(e) => handleCardKeyDown(e, idx, "phone")}
-                  disabled={disabled}
-                  aria-pressed={isSelected || isArmed}
-                  aria-label={getCardAriaLabel(card, idx, isSelected, isArmed)}
-                  style={{
-                    transform: `translateY(${isInspected ? -8 : yOff}px) rotate(${rot}deg)`,
-                    zIndex: isInspected ? 30 : isSelected || isArmed ? 20 : 10 + idx,
-                  }}
-                  className={`card-no-select relative -mx-[12px] h-[122px] w-[74px] shrink-0 select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
-                    card.cardType === "effect"
-                      ? isArmed
-                        ? "card-effect-selected"
-                        : "drop-shadow-[2px_2px_0_#1F352B]"
-                      : "rounded-[6px]"
-                  } ${
-                    card.cardType === "disc"
-                      ? isSelected
-                        ? "ring-2 ring-[#D8A24A] shadow-[3px_3px_0_#C9683A]"
-                        : isInspected
-                          ? "ring-2 ring-[#F4EFE1] shadow-[3px_3px_0_#1F352B]"
-                          : "shadow-[2px_2px_0_#1F352B]"
-                      : ""
-                  }`}
-                >
-                  <PhoneFanRestFace card={card} selected={isSelected} armed={isArmed} />
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* DESKTOP DOCKED ROW (>= md): large full-face cards at rest with no arc */}
-        <div
-          role="group"
-          aria-label="7-card docked hand: press Left and Right arrow keys to browse cards, Enter or Space to select"
-          onContextMenu={(e) => e.preventDefault()}
-          className="card-no-select hidden h-[212px] w-full overflow-hidden select-none md:block"
-        >
-          <div className="grid w-full grid-cols-7 gap-2 pt-1">
-            {hand.map((card, idx) => {
-              const isSelected = card.cardType === "disc" && selectedDiscId === card.id;
-              const isArmed = card.cardType === "effect" && selectedEffectId === card.id;
-
-              return (
-                <button
-                  key={card.id}
-                  ref={(el) => {
-                    desktopCardRefs.current[idx] = el;
-                  }}
-                  type="button"
-                  draggable={false}
-                  onClick={() => handleActivateCard(card)}
-                  onContextMenu={(e) => e.preventDefault()}
-                  onKeyDown={(e) => handleCardKeyDown(e, idx, "desktop")}
-                  disabled={disabled}
-                  aria-pressed={isSelected || isArmed}
-                  aria-label={getCardAriaLabel(card, idx, isSelected, isArmed)}
-                  className={`card-no-select group relative h-[204px] w-full text-left select-none transition duration-150 ease-out active:translate-y-0 disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1F352B] focus-visible:outline-none ${
-                    card.cardType === "effect"
-                      ? isArmed
-                        ? "card-effect-selected -translate-y-1.5"
-                        : "drop-shadow-[2px_3px_0_#1F352B] hover:-translate-y-1"
-                      : "rounded-[6px]"
-                  } ${
-                    card.cardType === "disc"
-                      ? isSelected
-                        ? "-translate-y-1.5 ring-2 ring-[#D8A24A] shadow-[3px_4px_0_#C9683A]"
-                        : "shadow-[2px_3px_0_#1F352B] hover:-translate-y-1 hover:ring-2 hover:ring-[#D8A24A]/80"
-                      : ""
-                  }`}
-                >
-                  {card.cardType === "disc" ? (
-                    <FullDiscCardFace
-                      card={card}
-                      selected={isSelected}
-                      shortcutLabel={String(idx + 1)}
-                    />
-                  ) : (
-                    <FullEffectCardFace
-                      card={card}
-                      armed={isArmed}
-                      shortcutLabel={String(idx + 1)}
-                    />
-                  )}
-                </button>
-              );
-            })}
+            <Layers className="h-3.5 w-3.5 text-[#345641]" aria-hidden="true" />
+            <span className="tabular-nums">
+              {deckCount}/{discardCount}
+            </span>
           </div>
         </div>
       </div>

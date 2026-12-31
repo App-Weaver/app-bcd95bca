@@ -119,9 +119,8 @@ export function DiscardsGame() {
   const [submittingScore, setSubmittingScore] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // AI Caddy state
-  const [caddyLoading, setCaddyLoading] = useState(false);
-  const [caddyMessage, setCaddyMessage] = useState<string | null>(null);
+  // Card fan-in animation generation (incremented when starting a round or redrawing hand)
+  const [dealKey, setDealKey] = useState(1);
   const [dockHeight, setDockHeight] = useState(184);
   const dockRef = useRef<HTMLDivElement | null>(null);
 
@@ -353,9 +352,9 @@ export function DiscardsGame() {
     if (round.status !== "playing" || animatingThrow) return;
     playCardSelect(false);
     setResumableRound(null);
-    setCaddyMessage(null);
     const { nextState, reshuffled, penaltyStrokes } = discardHandAndRedraw(round);
     setRound(nextState);
+    setDealKey((k) => k + 1);
     persistActiveRound(nextState);
     if (penaltyStrokes > 0) {
       setStatusBanner({
@@ -395,7 +394,6 @@ export function DiscardsGame() {
   const handleThrow = useCallback(() => {
     if (!selectedDisc || round.status !== "playing" || animatingThrow) return;
     setResumableRound(null);
-    setCaddyMessage(null);
     playThrowWhoosh();
 
     const resolved = resolveThrow(
@@ -606,7 +604,6 @@ export function DiscardsGame() {
 
   const handleNextHole = useCallback(() => {
     setStatusBanner(null);
-    setCaddyMessage(null);
     if (round.holeIndex >= course.holes.length - 1) {
       const doneState: RoundState = { ...round, status: "round_complete" };
       setRound(doneState);
@@ -622,10 +619,10 @@ export function DiscardsGame() {
     (courseId: CourseId) => {
       const fresh = createNewRound(courseId, courseId === "daily-9" ? localDateKey : undefined);
       setRound(fresh);
+      setDealKey((k) => k + 1);
       setScreen("play");
       setAnimatingThrow(null);
       setStatusBanner(null);
-      setCaddyMessage(null);
       setNewlyUnlocked([]);
       setNewlyUnlockedCourses([]);
       setScoreSubmitted(false);
@@ -731,42 +728,6 @@ export function DiscardsGame() {
       setSubmitError("Network error while posting score.");
     } finally {
       setSubmittingScore(false);
-    }
-  };
-
-  const handleAskCaddy = async () => {
-    setCaddyLoading(true);
-    setCaddyMessage(null);
-    try {
-      const res = await fetch("/api/caddy", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          holeNumber: currentHole.number,
-          holeName: currentHole.name,
-          par: currentHole.par,
-          distanceToBasketFt: Math.round(dist(round.discPos, currentHole.basket)),
-          surface: round.currentSurface,
-          windMph: round.wind.speedMph,
-          windDir: windLabel(round.wind.directionDeg),
-          hand: round.hand
-            .filter((c) => c.cardType === "disc")
-            .map((c) => `${c.shortName} (${c.name}, ${c.powerFt}ft, ±${c.variabilityFt}ft)`),
-          effects: round.hand
-            .filter((c) => c.cardType === "effect")
-            .map((e) => `${e.name} (${e.shortTag})`),
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; tip?: string; message?: string };
-      if (data.ok && data.tip) {
-        setCaddyMessage(data.tip);
-      } else {
-        setCaddyMessage(data.message || "AI Caddy is unavailable right now.");
-      }
-    } catch {
-      setCaddyMessage("Could not reach AI Caddy right now.");
-    } finally {
-      setCaddyLoading(false);
     }
   };
 
@@ -1222,18 +1183,12 @@ export function DiscardsGame() {
           discardCount={round.discard.length}
           selectedDiscId={round.selectedDiscId}
           selectedEffectId={round.selectedEffectId}
-          aimAngleRad={round.aimAngleRad}
-          preview={preview}
+          dealKey={dealKey}
           disabled={round.status !== "playing" || Boolean(animatingThrow)}
           onSelectDisc={handleSelectDisc}
           onSelectEffect={handleSelectEffect}
-          onRotateAim={handleRotateAim}
           onThrow={handleThrow}
           onDiscardHand={handleDiscardHand}
-          onAskCaddy={() => void handleAskCaddy()}
-          caddyLoading={caddyLoading}
-          caddyMessage={caddyMessage}
-          onClearCaddy={() => setCaddyMessage(null)}
         />
       </div>
 
