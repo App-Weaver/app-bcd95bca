@@ -403,6 +403,13 @@ export function DiscardsGame() {
           : "Redrew 7 cards (+1 stroke penalty).",
         tone: "warn",
       });
+    } else if (round.hasRedrawnSinceLastThrow) {
+      setStatusBanner({
+        text: reshuffled
+          ? "Redrew 7 cards (free — no extra penalty before throwing; deck reshuffled)."
+          : "Redrew 7 cards (free — no extra penalty before throwing).",
+        tone: "good",
+      });
     } else {
       setStatusBanner({
         text: reshuffled
@@ -568,6 +575,7 @@ export function DiscardsGame() {
         discard: drawn.discard,
         selectedDiscId: null,
         selectedEffectId: null,
+        hasRedrawnSinceLastThrow: false,
         holeScores: nextHoleScores,
         shotHistory: nextShotHistory,
         obMarkers: nextObMarkers,
@@ -1378,6 +1386,7 @@ export function DiscardsGame() {
           selectedEffectId={round.selectedEffectId}
           dealKey={dealKey}
           disabled={round.status !== "playing" || Boolean(animatingThrow)}
+          alreadyRedrawnBeforeThrow={Boolean(round.hasRedrawnSinceLastThrow)}
           tutorialHighlight={
             tutorialStep === "pick_disc"
               ? "disc"

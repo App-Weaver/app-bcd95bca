@@ -46,6 +46,7 @@ export function createNewRound(courseId: CourseId, dailyDate?: string): RoundSta
     discard,
     selectedDiscId: null,
     selectedEffectId: null,
+    hasRedrawnSinceLastThrow: false,
     holeScores: [],
     shotHistory: [],
     obMarkers: [],
@@ -81,6 +82,7 @@ export function advanceToHole(state: RoundState, nextHoleIndex: number): RoundSt
     discard: drawn.discard,
     selectedDiscId: null,
     selectedEffectId: null,
+    hasRedrawnSinceLastThrow: false,
     shotHistory: [],
     obMarkers: [],
     status: "playing",
@@ -96,7 +98,8 @@ export function discardHandAndRedraw(
   state: RoundState,
   rng: () => number = Math.random,
 ): { nextState: RoundState; reshuffled: boolean; penaltyStrokes: number } {
-  const penaltyStrokes = hasOnlyEffectCards(state.hand) ? 0 : 1;
+  const penaltyStrokes =
+    hasOnlyEffectCards(state.hand) || state.hasRedrawnSinceLastThrow ? 0 : 1;
   const nextDiscard = [...state.discard, ...state.hand];
   const drawn = drawUpToHandSize([], state.deck, nextDiscard, HAND_SIZE, rng);
 
@@ -111,6 +114,7 @@ export function discardHandAndRedraw(
       discard: drawn.discard,
       selectedDiscId: null,
       selectedEffectId: null,
+      hasRedrawnSinceLastThrow: true,
     },
   };
 }
@@ -138,6 +142,7 @@ export function restartCurrentHole(state: RoundState): RoundState {
     discard: drawn.discard,
     selectedDiscId: null,
     selectedEffectId: null,
+    hasRedrawnSinceLastThrow: false,
     holeScores: filteredScores,
     shotHistory: [],
     obMarkers: [],

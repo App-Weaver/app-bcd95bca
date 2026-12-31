@@ -18,6 +18,7 @@ type ControlDeckProps = {
   selectedEffectId: string | null;
   dealKey: number;
   disabled: boolean;
+  alreadyRedrawnBeforeThrow?: boolean;
   tutorialHighlight?: "disc" | "effect_and_throw" | "throw" | null;
   onSelectDisc: (id: string) => void;
   onSelectEffect: (id: string) => void;
@@ -48,6 +49,7 @@ export function ControlDeck({
   selectedEffectId,
   dealKey,
   disabled,
+  alreadyRedrawnBeforeThrow = false,
   tutorialHighlight = null,
   onSelectDisc,
   onSelectEffect,
@@ -79,7 +81,8 @@ export function ControlDeck({
     (hand.find((c) => c.id === selectedEffectId && c.cardType === "effect") as EffectCard | undefined) ?? null;
   const inspectedCard: HandCard | null = hand.find((c) => c.id === inspectedCardId) ?? null;
 
-  const isFreeRedraw = hand.length > 0 && hand.every((card) => card.cardType === "effect");
+  const isOnlyEffects = hand.length > 0 && hand.every((card) => card.cardType === "effect");
+  const isFreeRedraw = isOnlyEffects || alreadyRedrawnBeforeThrow;
 
   // Dismiss any held phone inspection card if the hand changes or interaction becomes disabled
   useEffect(() => {
@@ -448,14 +451,18 @@ export function ControlDeck({
             }}
             disabled={disabled}
             title={
-              isFreeRedraw
+              isOnlyEffects
                 ? "Only effect cards in hand — discard hand and draw 7 new cards for free"
-                : "Discard current hand and draw 7 new cards (+1 stroke penalty)"
+                : alreadyRedrawnBeforeThrow
+                  ? "Already redrawn before throwing — discard hand and draw 7 new cards with no extra penalty"
+                  : "Discard current hand and draw 7 new cards (+1 stroke penalty)"
             }
             aria-label={
-              isFreeRedraw
+              isOnlyEffects
                 ? "Redraw hand for free (only effect cards in hand)"
-                : "Redraw hand (+1 stroke penalty)"
+                : alreadyRedrawnBeforeThrow
+                  ? "Redraw hand for free (already redrawn before throwing)"
+                  : "Redraw hand (+1 stroke penalty)"
             }
             className="wpa-tag flex h-11 shrink-0 items-center justify-center gap-1 px-3 text-xs font-extrabold transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
           >

@@ -262,6 +262,8 @@ export type RoundState = {
   discard: HandCard[];
   selectedDiscId: string | null;
   selectedEffectId: string | null;
+  /** True once the player has redrawn since their last throw so repeat redraws before throwing have no extra +1 penalty */
+  hasRedrawnSinceLastThrow?: boolean;
   holeScores: HoleScoreEntry[];
   /** Previous throw trails on this hole for visual memory */
   shotHistory: Point[][];
