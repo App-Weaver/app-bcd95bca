@@ -173,7 +173,7 @@ const DECK_SPECS: CardSpec[] = [
     tooltip: "Touches down at 145 ft and rolls +75 ft straight along the ground.",
   },
 
-  // Mid-Range (6) — Approach discs only (cannot putt in the rebalanced rules)
+  // Mid-Range (3) — Approach discs only (cannot putt in the rebalanced rules)
   {
     discType: "mid_range",
     throwType: "hyzer",
@@ -212,45 +212,6 @@ const DECK_SPECS: CardSpec[] = [
     canPutt: false,
     puttBonus: 0,
     tooltip: "Straight 170 ft mid-range approach with tight spread for setting up short putts.",
-  },
-  {
-    discType: "mid_range",
-    throwType: "flat",
-    name: "Mid-Range · Flat",
-    shortName: "Island Mid",
-    powerFt: 145,
-    variabilityFt: 13,
-    curveFt: 0,
-    rollFt: 0,
-    canPutt: false,
-    puttBonus: 0,
-    tooltip: "Pinpoint 145 ft flat approach that sits where it lands. Sets up putts on island greens.",
-  },
-  {
-    discType: "mid_range",
-    throwType: "hyzer",
-    name: "Mid-Range · Hyzer",
-    shortName: "Chip Hyzer",
-    powerFt: 125,
-    variabilityFt: 12,
-    curveFt: 18,
-    rollFt: 0,
-    canPutt: false,
-    puttBonus: 0,
-    tooltip: "Short 125 ft left-fading pitch into the green to park your disc close for a Putter.",
-  },
-  {
-    discType: "mid_range",
-    throwType: "roller",
-    name: "Mid-Range · Roller",
-    shortName: "Scramble Roll",
-    powerFt: 90,
-    variabilityFt: 16,
-    curveFt: 0,
-    rollFt: 55,
-    canPutt: false,
-    puttBonus: 0,
-    tooltip: "Compact 90 ft air shot plus +55 ft roll to escape tight rough or low branches.",
   },
 
   // Putters (8 puttable cards + 1 approach-only driving putter)
