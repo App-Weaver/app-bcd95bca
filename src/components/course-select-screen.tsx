@@ -361,8 +361,45 @@ export function CourseSelectScreen({
           </section>
         )}
 
-        {/* Branching Course Progression */}
+        {/* Course List */}
         <div className="space-y-5">
+          {/* Daily 9 Seeded Challenge */}
+          <section aria-label="Daily 9 challenge">
+            <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#D8A24A]">
+              <span>Daily Seeded Challenge</span>
+              <span className="h-[2px] flex-1 bg-[#D8A24A]/60" />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border-2 border-[#2B2A24] bg-[#F4EFE1] p-4 text-[#2B2A24] shadow-[4px_4px_0_#2B2A24]">
+              <div className="flex items-start gap-3">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[5px] border-[1.5px] border-[#2B2A24] bg-[#D8A24A] text-[#1F352B]">
+                  <Calendar className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <h3 className="wpa-display text-base font-bold text-[#1F352B]">
+                    Daily 9 · {localDateKey}
+                  </h3>
+                  <p className="mt-0.5 text-xs font-medium text-[#2B2A24]/90">
+                    9 holes · Par {getCourseTotalPar(getCourse("daily-9", localDateKey))} · Same deck and effects, fresh seeded hole order and winds each
+                    day.
+                  </p>
+                  <p className="tabular-nums mt-1 text-xs font-extrabold text-[#B24C2B]">
+                    {dailyBestVsPar !== null && dailyBestStrokes !== null
+                      ? `Best Daily 9: ${dailyBestStrokes} (${formatScoreVsPar(dailyBestVsPar)})`
+                      : "No Daily 9 completed yet"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onStartCourse("daily-9")}
+                className="wpa-cta wpa-display flex min-h-[44px] items-center justify-center gap-1.5 px-4 text-sm font-bold transition focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                Play Daily 9
+              </button>
+            </div>
+          </section>
+
           {/* Tier 1: Beginner */}
           <section aria-label="Beginner starting course">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#C8C794]">
@@ -458,43 +495,6 @@ export function CourseSelectScreen({
                 isNewlyUnlocked={newlyUnlockedCourses.includes("snow-9")}
                 onSelect={onStartCourse}
               />
-            </div>
-          </section>
-
-          {/* Daily 9 Seeded Challenge */}
-          <section aria-label="Daily 9 challenge" className="pt-1">
-            <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#D8A24A]">
-              <span>Daily Seeded Challenge</span>
-              <span className="h-[2px] flex-1 bg-[#D8A24A]/60" />
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border-2 border-[#2B2A24] bg-[#F4EFE1] p-4 text-[#2B2A24] shadow-[4px_4px_0_#2B2A24]">
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[5px] border-[1.5px] border-[#2B2A24] bg-[#D8A24A] text-[#1F352B]">
-                  <Calendar className="h-5 w-5" aria-hidden="true" />
-                </span>
-                <div>
-                  <h3 className="wpa-display text-base font-bold text-[#1F352B]">
-                    Daily 9 · {localDateKey}
-                  </h3>
-                  <p className="mt-0.5 text-xs font-medium text-[#2B2A24]/90">
-                    9 holes · Par {getCourseTotalPar(getCourse("daily-9", localDateKey))} · Same deck and effects, fresh seeded hole order and winds each
-                    day.
-                  </p>
-                  <p className="tabular-nums mt-1 text-xs font-extrabold text-[#B24C2B]">
-                    {dailyBestVsPar !== null && dailyBestStrokes !== null
-                      ? `Best Daily 9: ${dailyBestStrokes} (${formatScoreVsPar(dailyBestVsPar)})`
-                      : "No Daily 9 completed yet"}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => onStartCourse("daily-9")}
-                className="wpa-cta wpa-display flex min-h-[44px] items-center justify-center gap-1.5 px-4 text-sm font-bold transition focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
-              >
-                <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                Play Daily 9
-              </button>
             </div>
           </section>
         </div>
