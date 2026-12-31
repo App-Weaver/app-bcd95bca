@@ -214,7 +214,7 @@ const DECK_SPECS: CardSpec[] = [
     tooltip: "Straight 170 ft mid-range approach with tight spread for setting up short putts.",
   },
 
-  // Putters (8 puttable cards + 1 approach-only driving putter)
+  // Putters (6 puttable cards + 1 approach-only driving putter)
   {
     discType: "putter",
     throwType: "flat",
@@ -240,32 +240,6 @@ const DECK_SPECS: CardSpec[] = [
     canPutt: true,
     puttBonus: 1.18,
     tooltip: "Precision 50 ft inside-the-circle putt. Tight spread with strong chain capture.",
-  },
-  {
-    discType: "putter",
-    throwType: "hyzer",
-    name: "Putter · Hyzer",
-    shortName: "Wind Putt",
-    powerFt: 60,
-    variabilityFt: 10,
-    curveFt: 9,
-    rollFt: 0,
-    canPutt: true,
-    puttBonus: 1.12,
-    tooltip: "Stable 60 ft hyzer putt that holds its line through gusts and crosswinds.",
-  },
-  {
-    discType: "putter",
-    throwType: "flat",
-    name: "Putter · Flat",
-    shortName: "Spin Putt",
-    powerFt: 65,
-    variabilityFt: 10,
-    curveFt: 0,
-    rollFt: 0,
-    canPutt: true,
-    puttBonus: 1.14,
-    tooltip: "Crisp 65 ft straight spin putt built for mid-range birdie runs.",
   },
   {
     discType: "putter",
