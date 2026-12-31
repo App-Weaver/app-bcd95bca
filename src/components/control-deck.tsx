@@ -262,21 +262,36 @@ export function ControlDeck({
             {hand.map((card, idx) => {
               const isSelected = card.cardType === "disc" && selectedDiscId === card.id;
               const isArmed = card.cardType === "effect" && selectedEffectId === card.id;
+              const isActive = isSelected || isArmed;
               const isInspected = inspectedCardId === card.id;
+              const activeCount =
+                (selectedDisc ? 1 : 0) + (selectedEffect ? 1 : 0);
+              const marginX =
+                activeCount === 0
+                  ? -17
+                  : isActive
+                    ? activeCount === 2
+                      ? -5
+                      : -3
+                    : activeCount === 2
+                      ? -21
+                      : -20;
               const rot = PHONE_FAN_ROTATIONS[idx] ?? 0;
               const yOff = PHONE_FAN_Y_OFFSETS[idx] ?? 0;
               const fanAnimStyle = {
                 "--fan-from-x": `${(3 - idx) * 28}px`,
                 "--fan-from-rot": `${-rot}deg`,
                 animationDelay: `${idx * 38}ms`,
-                zIndex: isInspected ? 30 : isSelected || isArmed ? 20 : 10 + idx,
+                marginLeft: `${marginX}px`,
+                marginRight: `${marginX}px`,
+                zIndex: isInspected ? 30 : isActive ? 20 : 10 + idx,
               } as CSSProperties;
 
               return (
                 <div
                   key={`${dealKey}-${card.id}`}
                   style={fanAnimStyle}
-                  className="animate-card-fan-in relative -mx-[17px] shrink-0"
+                  className="animate-card-fan-in relative shrink-0 transition-[margin] duration-200 ease-out"
                 >
                   <button
                     ref={(el) => {
@@ -290,10 +305,10 @@ export function ControlDeck({
                     onContextMenu={(e) => e.preventDefault()}
                     onKeyDown={(e) => handleCardKeyDown(e, idx, "phone")}
                     disabled={disabled}
-                    aria-pressed={isSelected || isArmed}
+                    aria-pressed={isActive}
                     aria-label={getCardAriaLabel(card, idx, isSelected, isArmed)}
                     style={{
-                      transform: `translateY(${isInspected ? -8 : yOff}px) rotate(${rot}deg)`,
+                      transform: `translateY(${isInspected ? -12 : isActive ? yOff - 10 : yOff}px) rotate(${isActive ? rot * 0.45 : rot}deg)`,
                     }}
                     className={`card-no-select relative block h-[134px] w-[81px] select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
                       card.cardType === "effect"

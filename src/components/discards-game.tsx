@@ -1333,7 +1333,7 @@ export function DiscardsGame() {
                   : tutorialStep === "aim_and_wind"
                     ? "Step 2 / 4 · Check Wind & Aim"
                     : tutorialStep === "effect_or_throw"
-                      ? "Step 3 / 4 · Optional Effect & Throw"
+                      ? "Step 3 / 4 · Pair an Effect & Throw"
                       : "Step 4 / 4 · First Throw Complete"}
               </span>
             </div>
@@ -1343,8 +1343,8 @@ export function DiscardsGame() {
                 : tutorialStep === "aim_and_wind"
                   ? "Check the highlighted Wind & Distance tags, then drag the aim handle on the map (or press ← / →)."
                   : tutorialStep === "effect_or_throw"
-                    ? "Tap an optional Effect card to boost your shot, or hit the highlighted THROW button (Space)!"
-                    : "Nice throw! Your hand refills automatically—sink it into the chains to complete Hole 1."}
+                    ? "Use an Effect card on every throw so you don't end up with a hand full of Effect cards! Tap a highlighted Effect card, then hit THROW (Space)."
+                    : "Nice throw! Your hand refills automatically—keep pairing an Effect card with each throw to keep Discs flowing, and sink it in the chains!"}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
