@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Layers, RefreshCw, Target } from "lucide-react";
 import {
   FullDiscCardFace,
   FullEffectCardFace,
   PhoneFanRestFace,
 } from "@/components/card-faces";
-import { DISC_LABELS, THROW_LABELS } from "@/lib/game/cards";
+import { DISC_LABELS, sortHandCards, THROW_LABELS } from "@/lib/game/cards";
 import type { DiscThrowCard, EffectCard, HandCard } from "@/lib/game/types";
 
 type ControlDeckProps = {
@@ -40,7 +40,7 @@ function getCardAriaLabel(card: HandCard, idx: number, isSelected: boolean, isAr
 }
 
 export function ControlDeck({
-  hand,
+  hand: rawHand,
   deckCount,
   discardCount,
   selectedDiscId,
@@ -52,6 +52,7 @@ export function ControlDeck({
   onThrow,
   onDiscardHand,
 }: ControlDeckProps) {
+  const hand = useMemo(() => sortHandCards(rawHand), [rawHand]);
   // Phone picker: which card is currently risen into the full-size readable card above the fan
   const [inspectedCardId, setInspectedCardId] = useState<string | null>(null);
 

@@ -431,6 +431,29 @@ export function createInitialDeck(rng: () => number = Math.random): HandCard[] {
 
 export const HAND_SIZE = 7;
 
+const HAND_TYPE_ORDER: Record<DiscType, number> = {
+  distance_driver: 0,
+  fairway_driver: 1,
+  mid_range: 2,
+  putter: 3,
+};
+
+function getHandSortRank(card: HandCard): number {
+  if (card.cardType === "effect") return 4;
+  return HAND_TYPE_ORDER[card.discType] ?? 3;
+}
+
+export function sortHandCards(cards: HandCard[]): HandCard[] {
+  return [...cards].sort((a, b) => {
+    const rankDiff = getHandSortRank(a) - getHandSortRank(b);
+    if (rankDiff !== 0) return rankDiff;
+    if (a.cardType === "disc" && b.cardType === "disc") {
+      if (b.powerFt !== a.powerFt) return b.powerFt - a.powerFt;
+    }
+    return a.name.localeCompare(b.name);
+  });
+}
+
 export function drawUpToHandSize(
   hand: HandCard[],
   deck: HandCard[],
@@ -471,7 +494,7 @@ export function drawUpToHandSize(
     }
   }
 
-  return { hand: nextHand, deck: nextDeck, discard: nextDiscard, reshuffled };
+  return { hand: sortHandCards(nextHand), deck: nextDeck, discard: nextDiscard, reshuffled };
 }
 
 export function getEffectAccent(kind: EffectKind): { bg: string; border: string; text: string } {
