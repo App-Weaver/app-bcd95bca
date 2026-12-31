@@ -335,13 +335,16 @@ export const FullDiscCardFace = memo(function FullDiscCardFace({
   const shapeLabel = getFlightShapeLabel(card);
 
   return (
-    <div className="flex h-full w-full flex-col justify-between overflow-hidden rounded-[6px] border-[1.5px] border-[#2B2A24] bg-[#F4EFE1] text-[#2B2A24]">
+    <div
+      className="flex h-full w-full flex-col justify-between overflow-hidden rounded-[6px] border-[2.5px] text-[#2B2A24]"
+      style={{ backgroundColor: discMeta.cardBg, borderColor: discMeta.border }}
+    >
       {/* Header Strip */}
       <div
-        className="flex items-center justify-between gap-1.5 border-b border-[#2B2A24]/30 px-2.5 py-1.5"
-        style={{ backgroundColor: discMeta.bg }}
+        className="flex items-center justify-between gap-1.5 border-b px-2.5 py-1.5"
+        style={{ backgroundColor: discMeta.bg, borderBottomColor: discMeta.border }}
       >
-        <span className="wpa-display truncate text-xs font-bold text-[#1F352B]">
+        <span className="wpa-display truncate text-xs font-bold" style={{ color: discMeta.color }}>
           {card.shortName}
         </span>
         <div className="flex shrink-0 items-center gap-1">
@@ -351,12 +354,18 @@ export const FullDiscCardFace = memo(function FullDiscCardFace({
             </span>
           )}
           {selected && (
-            <span className="flex h-4 w-4 items-center justify-center rounded-[3px] border border-[#2B2A24] bg-[#345641] text-[#F4EFE1]">
+            <span
+              className="flex h-4 w-4 items-center justify-center rounded-[3px] border border-[#2B2A24] text-[#F4EFE1]"
+              style={{ backgroundColor: discMeta.color }}
+            >
               <Check className="h-3 w-3" aria-hidden="true" />
             </span>
           )}
           {!selected && shortcutLabel && (
-            <span className="tabular-nums hidden rounded-[3px] border border-[#2B2A24]/35 bg-[#F4EFE1] px-1 py-0.5 text-[10px] font-bold text-[#2B2A24] md:inline">
+            <span
+              className="tabular-nums hidden rounded-[3px] border bg-[#F4EFE1] px-1 py-0.5 text-[10px] font-bold text-[#2B2A24] md:inline"
+              style={{ borderColor: discMeta.border }}
+            >
               {shortcutLabel}
             </span>
           )}
@@ -364,11 +373,20 @@ export const FullDiscCardFace = memo(function FullDiscCardFace({
       </div>
 
       {/* Split Disc Half | Throw Half */}
-      <div className="grid grid-cols-2 divide-x divide-[#2B2A24]/25 border-b border-[#2B2A24]/25 bg-[#F4EFE1]">
-        <div className="flex flex-col items-center justify-center gap-1 px-1.5 py-2">
+      <div
+        className="grid grid-cols-2 divide-x border-b"
+        style={{
+          backgroundColor: discMeta.cardBg,
+          borderBottomColor: discMeta.border,
+        }}
+      >
+        <div
+          className="flex flex-col items-center justify-center gap-1 px-1.5 py-2"
+          style={{ borderRightColor: discMeta.border }}
+        >
           <div
-            className="flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#2B2A24]"
-            style={{ backgroundColor: discMeta.bg }}
+            className="flex h-8 w-8 items-center justify-center rounded-[4px] border-[1.5px]"
+            style={{ backgroundColor: discMeta.bg, borderColor: discMeta.border }}
           >
             <DiscShapeBadge type={card.discType} color={discMeta.color} className="h-4 w-4" />
           </div>
@@ -381,7 +399,10 @@ export const FullDiscCardFace = memo(function FullDiscCardFace({
         </div>
 
         <div className="flex flex-col items-center justify-center gap-1 px-1.5 py-2 text-[#1F352B]">
-          <div className="flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] text-[#1F352B]">
+          <div
+            className="flex h-8 w-8 items-center justify-center rounded-[4px] border-[1.5px] bg-[#F4EFE1] text-[#1F352B]"
+            style={{ borderColor: discMeta.border }}
+          >
             <ThrowShapeIcon throwType={card.throwType} className="h-4 w-4" />
           </div>
           <span className="wpa-display truncate text-[11px] font-bold text-[#1F352B]">
@@ -446,62 +467,68 @@ export const FullEffectCardFace = memo(function FullEffectCardFace({
 
   return (
     <div
-      className={`card-effect-shape relative flex h-full w-full flex-col justify-between overflow-hidden text-[#2B2A24] ${
-        armed ? "border-[3px] border-[#D8A24A]" : "border-[1.5px] border-[#2B2A24]"
-      }`}
-      style={{ backgroundColor: accent.bg }}
+      className={`card-effect-shape relative h-full w-full ${armed ? "p-[3px]" : "p-[2.5px]"}`}
+      style={{ backgroundColor: armed ? "#D8A24A" : accent.border }}
     >
-      {/* Distinct Effect Ribbon */}
       <div
-        className="flex items-center justify-between gap-1 px-3 py-1.5 text-[#F4EFE1]"
-        style={{ backgroundColor: armed ? "#1F352B" : accent.text }}
+        className="card-effect-shape flex h-full w-full flex-col justify-between overflow-hidden text-[#2B2A24]"
+        style={{ backgroundColor: accent.bg }}
       >
-        <span className="wpa-display flex items-center gap-1 text-[10px] font-bold">
-          <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-          Effect · {card.badge}
-        </span>
-        {armed ? (
-          <span className="wpa-display flex items-center gap-0.5 rounded-[3px] border border-[#2B2A24] bg-[#D8A24A] px-1.5 py-0.5 text-[9px] font-bold text-[#2B2A24]">
-            <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />
-            Armed
-          </span>
-        ) : shortcutLabel ? (
-          <span className="tabular-nums hidden rounded-[3px] bg-[#F4EFE1]/20 px-1 py-0.5 text-[10px] font-bold text-[#F4EFE1] md:inline">
-            {shortcutLabel}
-          </span>
-        ) : null}
-      </div>
-
-      {/* Icon + Title + Modifier Tag */}
-      <div className="flex flex-col items-center gap-1 px-2.5 pt-2 text-center">
+        {/* Distinct Effect Ribbon */}
         <div
-          className="flex h-10 w-10 items-center justify-center rounded-[5px] border-[1.5px] border-[#2B2A24] bg-[#F4EFE1]"
+          className="flex items-center justify-between gap-1 px-3 py-1.5 text-[#F4EFE1]"
+          style={{ backgroundColor: armed ? "#1F352B" : accent.border }}
         >
-          <EffectIllustration kind={card.kind} color={accent.text} className="h-6 w-6" />
+          <span className="wpa-display flex items-center gap-1 text-[10px] font-bold">
+            <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+            Effect · {card.badge}
+          </span>
+          {armed ? (
+            <span className="wpa-display flex items-center gap-0.5 rounded-[3px] border border-[#2B2A24] bg-[#D8A24A] px-1.5 py-0.5 text-[9px] font-bold text-[#2B2A24]">
+              <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />
+              Armed
+            </span>
+          ) : shortcutLabel ? (
+            <span className="tabular-nums hidden rounded-[3px] bg-[#F4EFE1]/20 px-1 py-0.5 text-[10px] font-bold text-[#F4EFE1] md:inline">
+              {shortcutLabel}
+            </span>
+          ) : null}
         </div>
-        <div className="wpa-display truncate text-xs font-bold text-[#1F352B]">{card.name}</div>
-        <span
-          className="rounded-[3px] border border-[#2B2A24] bg-[#F4EFE1] px-2 py-0.5 text-[10px] font-extrabold"
-          style={{ color: accent.text }}
-        >
-          {card.shortTag}
-        </span>
-      </div>
 
-      {/* Legible Effect Explanation */}
-      <div className="flex flex-1 flex-col justify-between gap-1.5 px-2.5 pt-1.5 pb-2">
-        <p className="line-clamp-3 text-center text-[11px] leading-snug font-semibold text-[#2B2A24]">
-          {card.tooltip}
-        </p>
-        {armed && (
+        {/* Icon + Title + Modifier Tag */}
+        <div className="flex flex-col items-center gap-1 px-2.5 pt-2 text-center">
           <div
-            className="wpa-display flex items-center justify-center gap-1 rounded-[4px] border border-[#2B2A24] bg-[#F4EFE1] py-1 text-[10px] font-bold"
-            style={{ color: accent.text }}
+            className="flex h-10 w-10 items-center justify-center rounded-[5px] border-[2px] bg-[#F4EFE1]"
+            style={{ borderColor: accent.border }}
           >
-            <X className="h-3 w-3" aria-hidden="true" />
-            Tap to Drop
+            <EffectIllustration kind={card.kind} color={accent.text} className="h-6 w-6" />
           </div>
-        )}
+          <div className="wpa-display truncate text-xs font-bold" style={{ color: accent.text }}>
+            {card.name}
+          </div>
+          <span
+            className="rounded-[3px] border-[1.5px] bg-[#F4EFE1] px-2 py-0.5 text-[10px] font-extrabold"
+            style={{ borderColor: accent.border, color: accent.text }}
+          >
+            {card.shortTag}
+          </span>
+        </div>
+
+        {/* Legible Effect Explanation */}
+        <div className="flex flex-1 flex-col justify-between gap-1.5 px-2.5 pt-1.5 pb-2">
+          <p className="line-clamp-3 text-center text-[11px] leading-snug font-semibold text-[#2B2A24]">
+            {card.tooltip}
+          </p>
+          {armed && (
+            <div
+              className="wpa-display flex items-center justify-center gap-1 rounded-[4px] border-[1.5px] bg-[#F4EFE1] py-1 text-[10px] font-bold"
+              style={{ borderColor: accent.border, color: accent.text }}
+            >
+              <X className="h-3 w-3" aria-hidden="true" />
+              Tap to Drop
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -524,35 +551,44 @@ export const PhoneFanRestFace = memo(function PhoneFanRestFace({
     const accent = getEffectAccent(card.kind);
     return (
       <div
-        className={`card-effect-shape flex h-full w-full flex-col items-center justify-between overflow-hidden px-1.5 py-1.5 text-center ${
-          armed ? "border-[3px] border-[#D8A24A]" : "border-[1.5px] border-[#2B2A24]"
-        }`}
-        style={{ backgroundColor: accent.bg }}
+        className={`card-effect-shape h-full w-full ${armed ? "p-[3px]" : "p-[2.5px]"}`}
+        style={{ backgroundColor: armed ? "#D8A24A" : accent.border }}
       >
-        <span
-          className="wpa-display flex items-center gap-0.5 rounded-[3px] px-1.5 py-0.5 text-[9px] font-bold text-[#F4EFE1]"
-          style={{ backgroundColor: armed ? "#1F352B" : accent.text }}
+        <div
+          className="card-effect-shape flex h-full w-full flex-col items-center justify-between overflow-hidden px-1.5 py-1.5 text-center"
+          style={{ backgroundColor: accent.bg }}
         >
-          {armed ? (
-            <>
-              <Check className="h-2.5 w-2.5 shrink-0 stroke-[3] text-[#D8A24A]" aria-hidden="true" />
-              <span className="text-[#D8A24A]">Armed</span>
-            </>
-          ) : (
-            <>
-              <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
-              FX
-            </>
-          )}
-        </span>
+          <span
+            className="wpa-display flex items-center gap-0.5 rounded-[3px] px-1.5 py-0.5 text-[9px] font-bold text-[#F4EFE1]"
+            style={{ backgroundColor: armed ? "#1F352B" : accent.border }}
+          >
+            {armed ? (
+              <>
+                <Check className="h-2.5 w-2.5 shrink-0 stroke-[3] text-[#D8A24A]" aria-hidden="true" />
+                <span className="text-[#D8A24A]">Armed</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+                FX
+              </>
+            )}
+          </span>
 
-        <div className="flex h-8 w-8 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#F4EFE1]">
-          <EffectIllustration kind={card.kind} color={accent.text} className="h-5 w-5" />
-        </div>
+          <div
+            className="flex h-8 w-8 items-center justify-center rounded-[4px] border-[1.5px] bg-[#F4EFE1]"
+            style={{ borderColor: accent.border }}
+          >
+            <EffectIllustration kind={card.kind} color={accent.text} className="h-5 w-5" />
+          </div>
 
-        <div className="w-full">
-          <div className="wpa-display truncate text-[10px] font-bold leading-tight text-[#1F352B]">
-            {card.name}
+          <div className="w-full">
+            <div
+              className="wpa-display truncate text-[10px] font-bold leading-tight"
+              style={{ color: accent.text }}
+            >
+              {card.name}
+            </div>
           </div>
         </div>
       </div>
@@ -563,11 +599,14 @@ export const PhoneFanRestFace = memo(function PhoneFanRestFace({
   const throwMeta = THROW_LABELS[card.throwType];
 
   return (
-    <div className="flex h-full w-full flex-col justify-between overflow-hidden rounded-[6px] border-[1.5px] border-[#2B2A24] bg-[#F4EFE1] text-[#2B2A24]">
+    <div
+      className="flex h-full w-full flex-col justify-between overflow-hidden rounded-[6px] border-[2.5px] text-[#2B2A24]"
+      style={{ backgroundColor: discMeta.cardBg, borderColor: discMeta.border }}
+    >
       {/* Disc half */}
       <div
-        className="flex flex-1 flex-col items-center justify-center gap-0.5 border-b border-[#2B2A24]/25 px-1 pt-1.5 pb-1"
-        style={{ backgroundColor: discMeta.bg }}
+        className="flex flex-1 flex-col items-center justify-center gap-0.5 border-b px-1 pt-1.5 pb-1"
+        style={{ backgroundColor: discMeta.bg, borderBottomColor: discMeta.border }}
       >
         <DiscShapeBadge type={card.discType} color={discMeta.color} className="h-4 w-4" />
         <span
@@ -579,7 +618,10 @@ export const PhoneFanRestFace = memo(function PhoneFanRestFace({
       </div>
 
       {/* Throw half */}
-      <div className="flex flex-1 flex-col items-center justify-center gap-0.5 bg-[#F4EFE1] px-1 py-1 text-[#1F352B]">
+      <div
+        className="flex flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 text-[#1F352B]"
+        style={{ backgroundColor: discMeta.cardBg }}
+      >
         <ThrowShapeIcon throwType={card.throwType} className="h-4 w-4 text-[#1F352B]" />
         <span className="wpa-display w-full truncate text-center text-[10px] font-bold leading-tight">
           {throwMeta.label}
@@ -587,7 +629,10 @@ export const PhoneFanRestFace = memo(function PhoneFanRestFace({
       </div>
 
       {selected && (
-        <div className="wpa-display bg-[#C9683A] py-0.5 text-center text-[9px] font-bold text-[#F4EFE1]">
+        <div
+          className="wpa-display py-0.5 text-center text-[9px] font-bold text-[#F4EFE1]"
+          style={{ backgroundColor: discMeta.color }}
+        >
           Picked
         </div>
       )}

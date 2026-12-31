@@ -770,19 +770,21 @@ export function DiscardsGame() {
     }
   };
 
-  // Measure docked bottom controls height so HoleMap centers the hole & disc in the unobstructed region
+  // Measure docked bottom controls height whenever on the play screen so HoleMap keeps
+  // zoom/recenter controls, status toasts, and hole framing cleanly above the aim & throw menu
   useEffect(() => {
+    if (screen !== "play") return;
     const el = dockRef.current;
     if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const h = Math.round(entry.contentRect.height);
-        if (h > 60) setDockHeight(Math.min(360, h));
-      }
-    });
+    const measure = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h > 60) setDockHeight(Math.min(480, h));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [screen]);
 
   // Keyboard controls for aim, card selection, and throw
   useEffect(() => {

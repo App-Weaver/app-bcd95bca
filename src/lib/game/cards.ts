@@ -1,36 +1,43 @@
 import type { DiscThrowCard, DiscType, EffectCard, EffectKind, HandCard, ThrowType } from "./types";
 
-export const DISC_LABELS: Record<DiscType, { label: string; short: string; color: string; bg: string; border: string; shape: string }> = {
+export const DISC_LABELS: Record<
+  DiscType,
+  { label: string; short: string; color: string; bg: string; cardBg: string; border: string; shape: string }
+> = {
   distance_driver: {
     label: "Distance Driver",
     short: "Driver",
-    color: "#B24C2B",
-    bg: "#E6DEC8",
+    color: "#A63D22",
+    bg: "#F3D3C2",
+    cardBg: "#FBF1EB",
     border: "#C9683A",
     shape: "diamond",
   },
   fairway_driver: {
     label: "Fairway Driver",
     short: "Fairway",
-    color: "#C68E3F",
-    bg: "#E6DEC8",
-    border: "#D8A24A",
+    color: "#9A6518",
+    bg: "#F4E0B2",
+    cardBg: "#FCF6E6",
+    border: "#C68E3F",
     shape: "hex",
   },
   mid_range: {
     label: "Mid-Range",
     short: "Mid",
-    color: "#4F7B8A",
-    bg: "#E6DEC8",
-    border: "#7AA1AD",
+    color: "#2E5A69",
+    bg: "#CFE1E7",
+    cardBg: "#EEF5F7",
+    border: "#4F7B8A",
     shape: "square",
   },
   putter: {
     label: "Putter",
     short: "Putter",
-    color: "#345641",
-    bg: "#E6DEC8",
-    border: "#75966B",
+    color: "#244A34",
+    bg: "#CFE0C8",
+    cardBg: "#EEF5EB",
+    border: "#4E7454",
     shape: "circle",
   },
 };
@@ -449,18 +456,18 @@ export function drawUpToHandSize(
 export function getEffectAccent(kind: EffectKind): { bg: string; border: string; text: string } {
   switch (kind) {
     case "long_run_up":
-      return { bg: "#E6DEC8", border: "#B24C2B", text: "#B24C2B" };
+      return { bg: "#F7DFD3", border: "#B24C2B", text: "#8F3519" };
     case "tailwind_surge":
     case "calm_breeze":
     case "crosswind_twist":
-      return { bg: "#E6DEC8", border: "#4F7B8A", text: "#4F7B8A" };
+      return { bg: "#D8E9EE", border: "#3E6E7D", text: "#244D5A" };
     case "ground_roller":
-      return { bg: "#E6DEC8", border: "#C9683A", text: "#C9683A" };
+      return { bg: "#F8E5C8", border: "#C9683A", text: "#9E461F" };
     case "laser_focus":
-      return { bg: "#E6DEC8", border: "#1F352B", text: "#1F352B" };
+      return { bg: "#DCE2EC", border: "#3C5170", text: "#27374F" };
     case "tree_shield":
-      return { bg: "#E6DEC8", border: "#345641", text: "#345641" };
+      return { bg: "#D8E8D2", border: "#345641", text: "#1F3D2B" };
     case "chain_magnet":
-      return { bg: "#E6DEC8", border: "#C68E3F", text: "#C68E3F" };
+      return { bg: "#F6E9BE", border: "#B8822A", text: "#7F5512" };
   }
 }

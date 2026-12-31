@@ -1671,9 +1671,9 @@ export function HoleMap({
         className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
       />
 
-      {/* Right-side floating Zoom & Recenter Controls — Flat WPA Parchment Tags */}
+      {/* Right-side floating Zoom & Recenter Controls — always seated cleanly above the aim & throw dock */}
       <div
-        style={{ bottom: `${Math.max(210, bottomInsetPx + 14)}px` }}
+        style={{ bottom: `${Math.max(240, bottomInsetPx + 14)}px` }}
         className="pointer-events-auto absolute right-3.5 z-20 flex flex-col gap-1.5"
       >
         <button
