@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, Minus, Plus } from "lucide-react";
+import { getCourseMapTheme } from "@/lib/game/course-themes";
 import type {
+  CourseId,
   HoleDefinition,
   Point,
   ResolvedThrow,
@@ -22,6 +24,7 @@ type Particle = {
 };
 
 type HoleMapProps = {
+  courseId: CourseId;
   hole: HoleDefinition;
   discPos: Point;
   currentSurface: SurfaceKind;
@@ -108,6 +111,7 @@ function polyCentroid(pts: Point[]): Point {
 }
 
 export function HoleMap({
+  courseId,
   hole,
   discPos,
   currentSurface,
@@ -504,11 +508,13 @@ export function HoleMap({
         shakeRef.current.mag = 0;
       }
 
+      const theme = getCourseMapTheme(courseId);
+
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Edge-to-edge forest canopy backdrop
-      ctx.fillStyle = "#114225";
+      // Edge-to-edge course backdrop
+      ctx.fillStyle = theme.backdrop;
       ctx.fillRect(0, 0, size.w, size.h);
 
       // Apply camera transform centered in safe unobstructed region
@@ -516,12 +522,12 @@ export function HoleMap({
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.cx, -cam.cy);
 
-      // Course grounds
-      ctx.fillStyle = "#166534";
+      // Course grounds (rough)
+      ctx.fillStyle = theme.rough;
       ctx.fillRect(0, 0, hole.width, hole.height);
 
       // Subtle rough grid
-      ctx.strokeStyle = "rgba(255,255,255,0.035)";
+      ctx.strokeStyle = theme.roughGrid;
       ctx.lineWidth = 1;
       for (let gx = 0; gx <= hole.width; gx += 40) {
         ctx.beginPath();
@@ -536,52 +542,136 @@ export function HoleMap({
         ctx.stroke();
       }
 
-      // 1. Water OB
+      // Deterministic rough texture flecks (sand, fallen leaves, wildflowers, granite)
+      if (theme.roughDotColor) {
+        ctx.fillStyle = theme.roughDotColor;
+        for (let ry = 18; ry < hole.height - 10; ry += 34) {
+          for (let rx = 18; rx < hole.width - 10; rx += 38) {
+            const jx = ((rx * 17 + ry * 31) % 19) - 9;
+            const jy = ((rx * 29 + ry * 13) % 17) - 8;
+            const dotR = ((rx + ry) % 3) === 0 ? 2.1 : 1.35;
+            ctx.beginPath();
+            ctx.arc(rx + jx, ry + jy, dotR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      // 1. Water OB (themed water color & surface pattern)
+      const waterPhase = reducedMotion ? 0 : (now * 0.015) % 24;
       for (const poly of hole.waterOb) {
+        const c = polyCentroid(poly);
         ctx.save();
         tracePoly(ctx, poly);
-        ctx.fillStyle = "#0284c7";
+        ctx.fillStyle = theme.waterFill;
         ctx.fill();
         ctx.clip();
-        ctx.strokeStyle = "rgba(224, 242, 254, 0.28)";
-        ctx.lineWidth = 2;
-        for (let d = -hole.height; d < hole.width + hole.height; d += 18) {
-          ctx.beginPath();
-          ctx.moveTo(d, 0);
-          ctx.lineTo(d + hole.height, hole.height);
-          ctx.stroke();
+        ctx.strokeStyle = theme.waterAccent;
+
+        if (theme.waterPattern === "ripples") {
+          ctx.lineWidth = 1.6;
+          for (let r = 14; r <= 180; r += 22) {
+            ctx.beginPath();
+            ctx.ellipse(c.x, c.y, r + (waterPhase * 0.35), (r + (waterPhase * 0.35)) * 0.65, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else if (theme.waterPattern === "current") {
+          ctx.lineWidth = 1.8;
+          for (let wy = 8; wy < hole.height; wy += 16) {
+            ctx.beginPath();
+            for (let wx = -24; wx <= hole.width + 24; wx += 24) {
+              const offset = Math.sin((wx + wy) * 0.05) * 3.5;
+              if (wx === -24) ctx.moveTo(wx + waterPhase, wy + offset);
+              else ctx.lineTo(wx + waterPhase, wy + offset);
+            }
+            ctx.stroke();
+          }
+        } else if (theme.waterPattern === "waves") {
+          ctx.lineWidth = 2.1;
+          for (let wy = 10; wy < hole.height; wy += 20) {
+            for (let wx = -24; wx < hole.width + 24; wx += 32) {
+              const sx = wx + ((wy % 40) * 0.4) + waterPhase * 0.6;
+              ctx.beginPath();
+              ctx.arc(sx, wy, 7, Math.PI * 1.15, Math.PI * 1.85);
+              ctx.stroke();
+            }
+          }
+        } else if (theme.waterPattern === "glacial") {
+          ctx.lineWidth = 1.6;
+          for (let d = -hole.height; d < hole.width + hole.height; d += 26) {
+            ctx.beginPath();
+            ctx.moveTo(d, 0);
+            ctx.lineTo(d + hole.height * 0.55, hole.height);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(d + 13, 0);
+            ctx.lineTo(d - hole.height * 0.45, hole.height);
+            ctx.stroke();
+          }
+        } else if (theme.waterPattern === "shimmer") {
+          ctx.lineWidth = 2;
+          for (let wy = 10; wy < hole.height; wy += 18) {
+            for (let wx = 6; wx < hole.width; wx += 30) {
+              ctx.beginPath();
+              ctx.moveTo(wx + (wy % 14), wy);
+              ctx.lineTo(wx + (wy % 14) + 12, wy);
+              ctx.stroke();
+            }
+          }
+        } else {
+          ctx.lineWidth = 2;
+          for (let d = -hole.height; d < hole.width + hole.height; d += 18) {
+            ctx.beginPath();
+            ctx.moveTo(d, 0);
+            ctx.lineTo(d + hole.height, hole.height);
+            ctx.stroke();
+          }
         }
         ctx.restore();
 
         tracePoly(ctx, poly);
-        ctx.strokeStyle = "#bae6fd";
-        ctx.lineWidth = 2.5;
-        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = theme.waterBorder;
+        ctx.lineWidth = theme.waterPattern === "waves" ? 3 : 2.5;
+        ctx.setLineDash(theme.waterPattern === "waves" ? [8, 4] : [6, 4]);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        const c = polyCentroid(poly);
-        ctx.fillStyle = "rgba(255,255,255,0.92)";
+        ctx.fillStyle = theme.waterLabelColor;
         ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("WATER · OB", c.x, c.y + 3);
+        ctx.fillText(theme.waterLabel, c.x, c.y + 3);
       }
 
-      // 2. Fairways
+      // 2. Fairways (themed turf color & mowing stripes)
       for (const poly of hole.fairways) {
         ctx.save();
         tracePoly(ctx, poly);
-        ctx.fillStyle = "#4ade80";
+        ctx.fillStyle = theme.fairway;
         ctx.fill();
         ctx.clip();
-        ctx.fillStyle = "rgba(255,255,255,0.14)";
-        for (let sy = 0; sy < hole.height; sy += 28) {
-          ctx.fillRect(0, sy, hole.width, 14);
+        ctx.fillStyle = theme.fairwayStripe;
+        if (theme.fairwayPattern === "diagonal") {
+          ctx.save();
+          ctx.translate(hole.width / 2, hole.height / 2);
+          ctx.rotate(-Math.PI / 6);
+          const diagSpan = Math.hypot(hole.width, hole.height);
+          for (let sy = -diagSpan; sy < diagSpan; sy += 32) {
+            ctx.fillRect(-diagSpan, sy, diagSpan * 2, 16);
+          }
+          ctx.restore();
+        } else if (theme.fairwayPattern === "tight") {
+          for (let sy = 0; sy < hole.height; sy += 20) {
+            ctx.fillRect(0, sy, hole.width, 9);
+          }
+        } else {
+          for (let sy = 0; sy < hole.height; sy += 28) {
+            ctx.fillRect(0, sy, hole.width, 14);
+          }
         }
         ctx.restore();
 
         tracePoly(ctx, poly);
-        ctx.strokeStyle = "#bbf7d0";
+        ctx.strokeStyle = theme.fairwayBorder;
         ctx.lineWidth = 2;
         ctx.stroke();
       }
@@ -590,10 +680,10 @@ export function HoleMap({
       for (const poly of hole.pathOb) {
         ctx.save();
         tracePoly(ctx, poly);
-        ctx.fillStyle = "#e7e5e4";
+        ctx.fillStyle = theme.pathFill;
         ctx.fill();
         ctx.clip();
-        ctx.strokeStyle = "rgba(120, 113, 108, 0.25)";
+        ctx.strokeStyle = theme.pathHatch;
         ctx.lineWidth = 1.5;
         for (let d = -hole.height; d < hole.width + hole.height; d += 12) {
           ctx.beginPath();
@@ -604,7 +694,7 @@ export function HoleMap({
         ctx.restore();
 
         tracePoly(ctx, poly);
-        ctx.strokeStyle = "#e11d48";
+        ctx.strokeStyle = theme.pathBorder;
         ctx.lineWidth = 2;
         ctx.setLineDash([4, 4]);
         ctx.stroke();
@@ -613,26 +703,26 @@ export function HoleMap({
         const c = polyCentroid(poly);
         ctx.save();
         ctx.translate(c.x, c.y);
-        ctx.fillStyle = "#881337";
+        ctx.fillStyle = theme.pathLabelColor;
         ctx.font = "700 9px ui-sans-serif, system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText("PATH OB", 0, 3);
         ctx.restore();
       }
 
-      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.strokeStyle = theme.borderFrame;
       ctx.lineWidth = 2;
       ctx.strokeRect(2, 2, hole.width - 4, hole.height - 4);
 
       // 4. Tee Pad
-      ctx.fillStyle = "#d6d3d1";
-      ctx.strokeStyle = "#57534e";
+      ctx.fillStyle = theme.teeFill;
+      ctx.strokeStyle = theme.teeBorder;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.roundRect(hole.tee.x - 14, hole.tee.y - 7, 28, 14, 3);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#292524";
+      ctx.fillStyle = theme.teeText;
       ctx.font = "700 8px ui-sans-serif, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText("TEE", hole.tee.x, hole.tee.y + 3);
@@ -707,44 +797,146 @@ export function HoleMap({
       ctx.textAlign = "center";
       ctx.fillText("PIN", hole.basket.x, hole.basket.y - 13);
 
-      // 8. Trees
+      // 8. Trees (course-themed silhouettes & canopies)
       for (const tree of hole.trees) {
+        const useAlt = (Math.round(tree.x + tree.y) % 2) === 0;
         ctx.beginPath();
         ctx.arc(tree.x + 4, tree.y + 5, tree.canopyRadius, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(0, 0, 0, 0.22)";
+        ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
         ctx.fill();
 
-        ctx.beginPath();
         if (tree.kind === "pine") {
-          const spikes = 9;
+          const spikes =
+            theme.treeStyle === "alpine"
+              ? 12
+              : theme.treeStyle === "coastal"
+                ? 7
+                : theme.treeStyle === "woodland"
+                  ? 10
+                  : 9;
+          const innerRatio =
+            theme.treeStyle === "alpine"
+              ? 0.56
+              : theme.treeStyle === "coastal"
+                ? 0.72
+                : 0.68;
+          ctx.beginPath();
           for (let i = 0; i < spikes * 2; i += 1) {
-            const r = i % 2 === 0 ? tree.canopyRadius : tree.canopyRadius * 0.68;
+            const baseR = i % 2 === 0 ? tree.canopyRadius : tree.canopyRadius * innerRatio;
+            // Coastal trees lean subtly with the ocean wind
             const a = (i / (spikes * 2)) * Math.PI * 2;
-            const px = tree.x + Math.cos(a) * r;
-            const py = tree.y + Math.sin(a) * r;
+            const leanX = theme.treeStyle === "coastal" ? Math.cos(a) * 1.12 : Math.cos(a);
+            const leanY = theme.treeStyle === "coastal" ? Math.sin(a) * 0.88 : Math.sin(a);
+            const px = tree.x + leanX * baseR;
+            const py = tree.y + leanY * baseR;
             if (i === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           }
           ctx.closePath();
-          ctx.fillStyle = "#064e3b";
+          ctx.fillStyle = theme.pineFill;
           ctx.fill();
-          ctx.strokeStyle = "#10b981";
-          ctx.lineWidth = 1.2;
+          ctx.strokeStyle = theme.pineStroke;
+          ctx.lineWidth = theme.treeStyle === "alpine" ? 1.5 : 1.25;
           ctx.stroke();
+
+          // Inner layered boughs for woodland, alpine, and coastal conifers
+          if (
+            theme.treeStyle === "alpine" ||
+            theme.treeStyle === "woodland" ||
+            theme.treeStyle === "coastal"
+          ) {
+            ctx.beginPath();
+            for (let i = 0; i < spikes * 2; i += 1) {
+              const r =
+                i % 2 === 0
+                  ? tree.canopyRadius * 0.58
+                  : tree.canopyRadius * 0.36;
+              const a = (i / (spikes * 2)) * Math.PI * 2 + Math.PI / spikes;
+              const px = tree.x + Math.cos(a) * r;
+              const py = tree.y + Math.sin(a) * r;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fillStyle = theme.pineInner;
+            ctx.globalAlpha = theme.treeStyle === "alpine" ? 0.55 : 0.7;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
         } else {
-          ctx.arc(tree.x, tree.y, tree.canopyRadius, 0, Math.PI * 2);
-          ctx.fillStyle = "#14532d";
-          ctx.fill();
-          ctx.strokeStyle = "#22c55e";
-          ctx.lineWidth = 1.3;
-          ctx.stroke();
+          // Broadleaf / oak / coastal-scrub / alpine-krummholz canopy
+          const fill = useAlt ? theme.oakAltFill : theme.oakFill;
+          const stroke = useAlt ? theme.oakAltStroke : theme.oakStroke;
+
+          if (theme.treeStyle === "parkland" || theme.treeStyle === "woodland") {
+            // Scalloped multi-lobe leafy canopy
+            const lobes = theme.treeStyle === "parkland" ? 6 : 5;
+            ctx.beginPath();
+            for (let i = 0; i < lobes; i += 1) {
+              const a = (i / lobes) * Math.PI * 2 + (tree.x % 3) * 0.3;
+              const lx = tree.x + Math.cos(a) * (tree.canopyRadius * 0.42);
+              const ly = tree.y + Math.sin(a) * (tree.canopyRadius * 0.42);
+              ctx.moveTo(lx + tree.canopyRadius * 0.62, ly);
+              ctx.arc(lx, ly, tree.canopyRadius * 0.62, 0, Math.PI * 2);
+            }
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(tree.x, tree.y, tree.canopyRadius * 0.92, 0, Math.PI * 2);
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          } else if (theme.treeStyle === "alpine") {
+            // Craggy polygonal granite-and-krummholz canopy
+            const sides = 7;
+            ctx.beginPath();
+            for (let i = 0; i < sides; i += 1) {
+              const a = (i / sides) * Math.PI * 2 + 0.25;
+              const jitter = i % 2 === 0 ? 1 : 0.82;
+              const px = tree.x + Math.cos(a) * tree.canopyRadius * jitter;
+              const py = tree.y + Math.sin(a) * tree.canopyRadius * jitter;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          } else if (theme.treeStyle === "coastal") {
+            // Windswept oval coastal canopy
+            ctx.beginPath();
+            ctx.ellipse(
+              tree.x + 1.5,
+              tree.y,
+              tree.canopyRadius * 1.08,
+              tree.canopyRadius * 0.84,
+              -0.25,
+              0,
+              Math.PI * 2,
+            );
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.arc(tree.x, tree.y, tree.canopyRadius, 0, Math.PI * 2);
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+          }
         }
 
         ctx.beginPath();
         ctx.arc(tree.x, tree.y, tree.trunkRadius * 0.72, 0, Math.PI * 2);
-        ctx.fillStyle = "#78350f";
+        ctx.fillStyle = theme.trunkFill;
         ctx.fill();
-        ctx.strokeStyle = "#fde68a";
+        ctx.strokeStyle = theme.trunkStroke;
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -944,6 +1136,7 @@ export function HoleMap({
     rafId = requestAnimationFrame(render);
     return () => cancelAnimationFrame(rafId);
   }, [
+    courseId,
     size,
     hole,
     discPos,

@@ -41,9 +41,9 @@ type ControlDeckProps = {
   onClearCaddy: () => void;
 };
 
-// Gentle fan-arc geometry for 5 cards on phones
-const PHONE_FAN_ROTATIONS = [-10, -5, 0, 5, 10];
-const PHONE_FAN_Y_OFFSETS = [14, 4, 0, 4, 14];
+// Gentle fan-arc geometry for 7 cards on phones
+const PHONE_FAN_ROTATIONS = [-12, -8, -4, 0, 4, 8, 12];
+const PHONE_FAN_Y_OFFSETS = [18, 10, 3, 0, 3, 10, 18];
 // Hold duration before showing the enlarged readable card on phones (quick tap selects without popup)
 const HOLD_INSPECT_MS = 220;
 
@@ -281,7 +281,7 @@ export function ControlDeck({
 
   return (
     <section
-      aria-label="Shot aim controls and 5-card hand"
+      aria-label="Shot aim controls and 7-card hand"
       className="pointer-events-none relative flex w-full flex-col justify-end bg-gradient-to-t from-slate-950/92 via-slate-950/55 to-transparent px-2 pt-2 pb-[max(0.45rem,env(safe-area-inset-bottom))] md:px-4"
     >
       {/* Optional AI Caddy tip */}
@@ -337,7 +337,7 @@ export function ControlDeck({
       )}
 
       {/* Aim & Throw Bar — visually tied to the selected card, always reachable with a thumb */}
-      <div className="pointer-events-auto mx-auto flex w-full max-w-4xl flex-col gap-1.5">
+      <div className="pointer-events-auto mx-auto flex w-full max-w-6xl flex-col gap-1.5">
         {/* Status / Armed-Effect / Selected-Card Tie-In Row */}
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
@@ -431,8 +431,8 @@ export function ControlDeck({
                   disabled={disabled}
                   title={
                     isFreeRedraw
-                      ? "Only effect cards in hand — discard hand and draw 5 new cards for free"
-                      : "Discard current hand and draw 5 new cards (+1 stroke penalty)"
+                      ? "Only effect cards in hand — discard hand and draw 7 new cards for free"
+                      : "Discard current hand and draw 7 new cards (+1 stroke penalty)"
                   }
                   aria-label={
                     isFreeRedraw
@@ -546,7 +546,7 @@ export function ControlDeck({
         {/* PHONE FAN-ARC PICKER (< md): tap to pick, hold down to read enlarged card details */}
         <div
           role="group"
-          aria-label="5-card fan hand: tap a card to select, hold down to inspect details, arrow keys to browse, Enter or Space to pick"
+          aria-label="7-card fan hand: tap a card to select, hold down to inspect details, arrow keys to browse, Enter or Space to pick"
           onPointerMove={handlePhoneFanPointerMove}
           onPointerUp={endPhoneHold}
           onPointerCancel={endPhoneHold}
@@ -581,7 +581,7 @@ export function ControlDeck({
                     transform: `translateY(${isInspected ? -8 : yOff}px) rotate(${rot}deg)`,
                     zIndex: isInspected ? 30 : isSelected || isArmed ? 20 : 10 + idx,
                   }}
-                  className={`card-no-select relative -mx-1.5 h-[106px] w-[76px] shrink-0 select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
+                  className={`card-no-select relative -mx-2 h-[104px] w-[66px] shrink-0 select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
                     card.cardType === "effect"
                       ? isArmed
                         ? "card-effect-selected"
@@ -607,11 +607,11 @@ export function ControlDeck({
         {/* DESKTOP DOCKED ROW (>= md): large full-face cards at rest with no arc */}
         <div
           role="group"
-          aria-label="5-card docked hand: press Left and Right arrow keys to browse cards, Enter or Space to select"
+          aria-label="7-card docked hand: press Left and Right arrow keys to browse cards, Enter or Space to select"
           onContextMenu={(e) => e.preventDefault()}
           className="card-no-select hidden h-[212px] w-full overflow-hidden select-none md:block"
         >
-          <div className="grid w-full grid-cols-5 gap-2.5 pt-1">
+          <div className="grid w-full grid-cols-7 gap-2 pt-1">
             {hand.map((card, idx) => {
               const isSelected = card.cardType === "disc" && selectedDiscId === card.id;
               const isArmed = card.cardType === "effect" && selectedEffectId === card.id;

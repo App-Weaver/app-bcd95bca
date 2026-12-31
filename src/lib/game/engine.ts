@@ -1,4 +1,4 @@
-import { createInitialDeck, drawUpToHandSize } from "./cards";
+import { createInitialDeck, drawUpToHandSize, HAND_SIZE } from "./cards";
 import { getCourse, isValidCourseId } from "./courses";
 import { createSeededRng, getLocalDateKey } from "./daily";
 import { angleBetween } from "./physics";
@@ -23,7 +23,7 @@ export function createNewRound(courseId: CourseId, dailyDate?: string): RoundSta
       : Math.random;
 
   const fullDeck = createInitialDeck(rng);
-  const { hand, deck, discard } = drawUpToHandSize([], fullDeck, [], 5, rng);
+  const { hand, deck, discard } = drawUpToHandSize([], fullDeck, [], HAND_SIZE, rng);
 
   const initialAim = angleBetween(firstHole.tee, firstHole.basket);
 
@@ -61,7 +61,7 @@ export function advanceToHole(state: RoundState, nextHoleIndex: number): RoundSt
     return { ...state, status: "round_complete" };
   }
 
-  const drawn = drawUpToHandSize(state.hand, state.deck, state.discard, 5, Math.random);
+  const drawn = drawUpToHandSize(state.hand, state.deck, state.discard, HAND_SIZE, Math.random);
 
   return {
     ...state,
@@ -96,7 +96,7 @@ export function discardHandAndRedraw(
 ): { nextState: RoundState; reshuffled: boolean; penaltyStrokes: number } {
   const penaltyStrokes = hasOnlyEffectCards(state.hand) ? 0 : 1;
   const nextDiscard = [...state.discard, ...state.hand];
-  const drawn = drawUpToHandSize([], state.deck, nextDiscard, 5, rng);
+  const drawn = drawUpToHandSize([], state.deck, nextDiscard, HAND_SIZE, rng);
 
   return {
     reshuffled: drawn.reshuffled,
@@ -119,7 +119,7 @@ export function restartCurrentHole(state: RoundState): RoundState {
   if (!hole) return state;
 
   const filteredScores = state.holeScores.filter((h) => h.holeNumber !== hole.number);
-  const drawn = drawUpToHandSize(state.hand, state.deck, state.discard, 5, Math.random);
+  const drawn = drawUpToHandSize(state.hand, state.deck, state.discard, HAND_SIZE, Math.random);
 
   return {
     ...state,

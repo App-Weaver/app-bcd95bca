@@ -26,7 +26,8 @@ import {
   playThrowWhoosh,
   setMuted,
 } from "@/lib/game/audio";
-import { drawUpToHandSize } from "@/lib/game/cards";
+import { drawUpToHandSize, HAND_SIZE } from "@/lib/game/cards";
+import { getCourseMapTheme } from "@/lib/game/course-themes";
 import { getCourse, getCourseName } from "@/lib/game/courses";
 import { getLocalDateKey, msUntilLocalMidnight } from "@/lib/game/daily";
 import {
@@ -340,15 +341,15 @@ export function DiscardsGame() {
     if (penaltyStrokes > 0) {
       setStatusBanner({
         text: reshuffled
-          ? "Redrew 5 cards (+1 stroke penalty; deck reshuffled)."
-          : "Redrew 5 cards (+1 stroke penalty).",
+          ? "Redrew 7 cards (+1 stroke penalty; deck reshuffled)."
+          : "Redrew 7 cards (+1 stroke penalty).",
         tone: "warn",
       });
     } else {
       setStatusBanner({
         text: reshuffled
-          ? "Free redraw (effects only) — reshuffled deck and drew 5 new cards."
-          : "Free redraw (effects only) — drew 5 new cards.",
+          ? "Free redraw (effects only) — reshuffled deck and drew 7 new cards."
+          : "Free redraw (effects only) — drew 7 new cards.",
         tone: "neutral",
       });
     }
@@ -419,7 +420,7 @@ export function DiscardsGame() {
       const playedCards = prev.hand.filter((c) => playedIds.has(c.id));
       const nextDiscard = [...prev.discard, ...playedCards];
 
-      const drawn = drawUpToHandSize(remainingHand, prev.deck, nextDiscard, 5);
+      const drawn = drawUpToHandSize(remainingHand, prev.deck, nextDiscard, HAND_SIZE);
 
       const nextShotHistory = [
         ...prev.shotHistory,
@@ -787,7 +788,7 @@ export function DiscardsGame() {
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
         handleRotateAim(e.shiftKey ? 10 : 2);
-      } else if (e.key >= "1" && e.key <= "5") {
+      } else if (e.key >= "1" && e.key <= "7") {
         const card = round.hand[Number(e.key) - 1];
         if (card) {
           if (card.cardType === "disc") {
@@ -881,10 +882,16 @@ export function DiscardsGame() {
     );
   }
 
+  const mapTheme = getCourseMapTheme(round.courseId);
+
   return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-emerald-950 text-slate-900">
+    <div
+      style={{ backgroundColor: mapTheme.backdrop }}
+      className="relative h-[100dvh] w-full overflow-hidden text-slate-900"
+    >
       {/* Full-Screen Edge-to-Edge Interactive Top-Down Hole Map */}
       <HoleMap
+        courseId={round.courseId}
         hole={currentHole}
         discPos={round.discPos}
         currentSurface={round.currentSurface}

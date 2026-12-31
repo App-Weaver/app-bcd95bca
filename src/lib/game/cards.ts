@@ -401,11 +401,13 @@ export function createInitialDeck(rng: () => number = Math.random): HandCard[] {
   return shuffleWithRng<HandCard>([...discCards, ...effectCards], rng);
 }
 
+export const HAND_SIZE = 7;
+
 export function drawUpToHandSize(
   hand: HandCard[],
   deck: HandCard[],
   discard: HandCard[],
-  targetSize = 5,
+  targetSize = HAND_SIZE,
   rng: () => number = Math.random,
 ): { hand: HandCard[]; deck: HandCard[]; discard: HandCard[]; reshuffled: boolean } {
   const nextHand = [...hand];
