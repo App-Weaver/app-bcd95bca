@@ -343,17 +343,14 @@ export function ControlDeck({
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             {/* Selected Disc Pill (visually tied to aim control) */}
             {selectedDisc && selectedDiscMeta ? (
-              <div
-                className="flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 bg-slate-950/92 pr-1 pl-2.5 text-xs font-black text-white shadow-md"
-                style={{ borderColor: selectedDiscMeta.color }}
-              >
+              <div className="wpa-tag flex min-h-[40px] items-center gap-1.5 pr-1 pl-2.5 text-xs font-extrabold text-[#2B2A24]">
                 <DiscShapeBadge
                   type={selectedDisc.discType}
                   color={selectedDiscMeta.color}
                   className="h-3.5 w-3.5 shrink-0"
                 />
-                <span className="truncate">{selectedDisc.shortName}</span>
-                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-extrabold text-emerald-200">
+                <span className="wpa-display truncate text-xs text-[#1F352B]">{selectedDisc.shortName}</span>
+                <span className="tabular-nums rounded-[3px] border border-[#2B2A24]/40 bg-[#E6DEC8] px-1.5 py-0.5 text-[11px] font-bold text-[#2B2A24]">
                   {compassDeg}° · {expectedLabel}
                 </span>
                 <button
@@ -362,16 +359,16 @@ export function ControlDeck({
                   disabled={disabled}
                   aria-label={`Deselect ${selectedDisc.shortName}`}
                   title="Deselect card (no penalty)"
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/10 text-slate-200 transition hover:bg-white/20 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24]/30 bg-[#E6DEC8] text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
             ) : (
-              <div className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-white/15 bg-slate-900/90 px-2.5 text-xs font-bold text-slate-200">
-                <span>{compassDeg}°</span>
-                <span className="text-slate-400">·</span>
-                <span className="text-emerald-200">Pick a disc card to aim</span>
+              <div className="wpa-tag flex min-h-[40px] items-center gap-1.5 px-2.5 text-xs font-bold text-[#2B2A24]">
+                <span className="tabular-nums">{compassDeg}°</span>
+                <span className="text-[#75966B]">·</span>
+                <span className="wpa-display text-xs text-[#345641]">Pick a disc card to aim</span>
               </div>
             )}
 
@@ -409,11 +406,11 @@ export function ControlDeck({
 
           <div className="flex shrink-0 items-center gap-1.5">
             <div
-              className="hidden min-h-[40px] items-center gap-1 rounded-xl border border-white/15 bg-slate-900/90 px-2.5 text-xs font-bold text-slate-300 sm:flex"
+              className="wpa-tag hidden min-h-[40px] items-center gap-1 px-2.5 text-xs font-bold text-[#2B2A24] sm:flex"
               title="Shared deck / discard pile (reshuffles automatically)"
             >
-              <Layers className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-              <span>
+              <Layers className="h-3.5 w-3.5 text-[#345641]" aria-hidden="true" />
+              <span className="tabular-nums">
                 {deckCount}/{discardCount}
               </span>
             </div>
@@ -439,19 +436,15 @@ export function ControlDeck({
                       ? "Redraw hand for free (only effect cards in hand)"
                       : "Redraw hand (+1 stroke penalty)"
                   }
-                  className={`flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-extrabold transition active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
-                    isFreeRedraw
-                      ? "border-emerald-300/50 bg-emerald-950/92 text-emerald-100 hover:bg-emerald-900"
-                      : "border-amber-300/40 bg-slate-900/92 text-amber-200 hover:bg-slate-800"
-                  }`}
+                  className="wpa-tag flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 px-2.5 text-xs font-extrabold transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
                 >
-                  <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>Redraw</span>
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#345641]" aria-hidden="true" />
+                  <span className="wpa-display text-xs">Redraw</span>
                   <span
-                    className={`rounded px-1 py-0.5 text-[10px] leading-none font-black ${
+                    className={`rounded-[3px] border border-[#2B2A24] px-1 py-0.5 text-[10px] leading-none font-black ${
                       isFreeRedraw
-                        ? "bg-emerald-400/25 text-emerald-200"
-                        : "bg-amber-400/20 text-amber-300"
+                        ? "bg-[#A7B57E] text-[#1F352B]"
+                        : "bg-[#D8A24A] text-[#2B2A24]"
                     }`}
                   >
                     {isFreeRedraw ? "Free" : "+1"}
@@ -466,31 +459,26 @@ export function ControlDeck({
               disabled={disabled || caddyLoading}
               title="Ask AI Caddy for shot advice"
               aria-label="Ask AI Caddy"
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-xl border border-emerald-400/40 bg-emerald-950/90 px-2.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-900 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+              className="wpa-tag flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 px-2.5 text-xs font-bold text-[#1F352B] transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{caddyLoading ? "Reading…" : "Caddy"}</span>
+              <Sparkles className="h-3.5 w-3.5 text-[#C9683A]" aria-hidden="true" />
+              <span className="wpa-display hidden text-xs sm:inline">{caddyLoading ? "Reading…" : "Caddy"}</span>
             </button>
           </div>
         </div>
 
-        {/* Primary Throw Action Flanked by Aim Controls (visually accented by selected disc) */}
+        {/* Primary Throw Action Flanked by Aim Controls — WPA Parchment & Terracotta CTA */}
         <div
           role="group"
           aria-label="Throw action and aim adjustment controls"
-          style={selectedDiscMeta ? { borderColor: selectedDiscMeta.color } : undefined}
-          className={`flex w-full items-center gap-1 rounded-2xl border p-1 transition-colors ${
-            selectedDiscMeta
-              ? "bg-slate-950/90 shadow-lg"
-              : "border-white/10 bg-slate-950/75"
-          }`}
+          className="wpa-tag flex w-full items-center gap-1 p-1"
         >
           <button
             type="button"
             onClick={() => handleAimButton(-10)}
             disabled={disabled}
             aria-label="Rotate aim 10 degrees left"
-            className="flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-900/95 px-2 text-xs font-extrabold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+            className="tabular-nums flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] px-2 text-xs font-extrabold text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
           >
             -10°
           </button>
@@ -499,7 +487,7 @@ export function ControlDeck({
             onClick={() => handleAimButton(-2)}
             disabled={disabled}
             aria-label="Rotate aim 2 degrees left"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-900/95 text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
@@ -511,7 +499,7 @@ export function ControlDeck({
               onThrow();
             }}
             disabled={disabled || !selectedDisc}
-            className="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-3 text-sm font-black tracking-wide text-slate-950 shadow-lg shadow-emerald-950/50 transition duration-150 hover:bg-emerald-400 active:scale-[0.97] disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-300 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-1 focus-visible:ring-offset-slate-950 focus-visible:outline-none"
+            className="wpa-cta wpa-display flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-base font-bold transition duration-150 disabled:cursor-not-allowed disabled:bg-[#D5C5A3] disabled:text-[#2B2A24]/60 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
           >
             <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate">
@@ -528,7 +516,7 @@ export function ControlDeck({
             onClick={() => handleAimButton(2)}
             disabled={disabled}
             aria-label="Rotate aim 2 degrees right"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-900/95 text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
@@ -537,7 +525,7 @@ export function ControlDeck({
             onClick={() => handleAimButton(10)}
             disabled={disabled}
             aria-label="Rotate aim 10 degrees right"
-            className="flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-xl border border-white/15 bg-slate-900/95 px-2 text-xs font-extrabold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+            className="tabular-nums flex h-11 min-w-[44px] shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] px-2 text-xs font-extrabold text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
           >
             +10°
           </button>
