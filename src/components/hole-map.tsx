@@ -299,6 +299,194 @@ function drawWpaDeciduous(
   ctx.restore();
 }
 
+// Draw a bright birch cluster (3 overlapping oval puffs, golden-cream foliage, pale bark core)
+function drawWpaBirch(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  seed: number,
+) {
+  const puffs = [
+    { dx: -r * 0.34, dy: -r * 0.24, rx: r * 0.56, ry: r * 0.52 },
+    { dx: r * 0.34, dy: -r * 0.16, rx: r * 0.54, ry: r * 0.5 },
+    { dx: (seed % 2 === 0 ? -1 : 1) * r * 0.06, dy: r * 0.3, rx: r * 0.58, ry: r * 0.48 },
+  ];
+  const traceBirch = (ox: number, oy: number, pad = 0) => {
+    ctx.beginPath();
+    for (const p of puffs) {
+      ctx.moveTo(ox + p.dx + p.rx + pad, oy + p.dy);
+      ctx.ellipse(ox + p.dx, oy + p.dy, p.rx + pad, p.ry + pad, 0, 0, Math.PI * 2);
+    }
+  };
+
+  ctx.save();
+  ctx.globalAlpha = 0.2;
+  traceBirch(x + r * 0.2, y + r * 0.24);
+  ctx.fillStyle = WPA_SWATCHES.deepPine;
+  ctx.fill();
+  ctx.restore();
+
+  traceBirch(x, y, 1.5);
+  ctx.fillStyle = WPA_SWATCHES.warmInk;
+  ctx.fill();
+
+  traceBirch(x, y);
+  ctx.fillStyle = WPA_SWATCHES.meadowGold;
+  ctx.fill();
+
+  ctx.save();
+  traceBirch(x, y);
+  ctx.clip();
+  ctx.fillStyle = WPA_SWATCHES.fairwayGreen;
+  ctx.fillRect(x + r * 0.06, y - r * 1.2, r * 1.3, r * 2.4);
+  ctx.restore();
+}
+
+// Draw a 5-point autumn maple (star-lobed silhouette in terracotta / burnt orange)
+function drawWpaMaple(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  seed: number,
+) {
+  const traceMaple = (ox: number, oy: number, pad = 0) => {
+    const points = 5;
+    const baseAngle = -Math.PI / 2 + ((seed % 5) - 2) * 0.14;
+    ctx.beginPath();
+    for (let i = 0; i < points * 2; i += 1) {
+      const a = baseAngle + (i * Math.PI) / points;
+      const rad = (i % 2 === 0 ? r * 1.02 : r * 0.58) + pad;
+      const px = ox + Math.cos(a) * rad;
+      const py = oy + Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  traceMaple(x + r * 0.22, y + r * 0.24);
+  ctx.fillStyle = WPA_SWATCHES.deepPine;
+  ctx.fill();
+  ctx.restore();
+
+  traceMaple(x, y, 1.5);
+  ctx.fillStyle = WPA_SWATCHES.warmInk;
+  ctx.fill();
+
+  traceMaple(x, y);
+  ctx.fillStyle = WPA_SWATCHES.terracotta;
+  ctx.fill();
+
+  ctx.save();
+  traceMaple(x, y);
+  ctx.clip();
+  ctx.fillStyle = WPA_SWATCHES.burntOrange;
+  ctx.fillRect(x + r * 0.02, y - r * 1.3, r * 1.3, r * 2.6);
+  ctx.restore();
+}
+
+// Draw a tall slender cypress spire (narrow pointed silhouette)
+function drawWpaCypress(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+) {
+  const traceCypress = (ox: number, oy: number, pad = 0) => {
+    const topY = oy - r * 1.18 - pad * 1.2;
+    const botY = oy + r * 0.84 + pad * 0.8;
+    const hw = r * 0.54 + pad;
+    ctx.beginPath();
+    ctx.moveTo(ox, topY);
+    ctx.quadraticCurveTo(ox + hw * 1.15, oy + r * 0.08, ox + hw * 0.72, botY);
+    ctx.quadraticCurveTo(ox, botY + r * 0.2 + pad * 0.5, ox - hw * 0.72, botY);
+    ctx.quadraticCurveTo(ox - hw * 1.15, oy + r * 0.08, ox, topY);
+    ctx.closePath();
+  };
+
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  traceCypress(x + r * 0.24, y + r * 0.24);
+  ctx.fillStyle = WPA_SWATCHES.deepPine;
+  ctx.fill();
+  ctx.restore();
+
+  traceCypress(x, y, 1.5);
+  ctx.fillStyle = WPA_SWATCHES.warmInk;
+  ctx.fill();
+
+  traceCypress(x, y);
+  ctx.fillStyle = WPA_SWATCHES.sageGreen;
+  ctx.fill();
+
+  ctx.save();
+  traceCypress(x, y);
+  ctx.clip();
+  ctx.fillStyle = WPA_SWATCHES.deepPine;
+  ctx.fillRect(x, y - r * 1.4, r * 1.2, r * 2.8);
+  ctx.restore();
+}
+
+// Draw a sweeping weeping willow (8-frond drooping rosette in moss/ochre)
+function drawWpaWillow(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  seed: number,
+) {
+  const traceWillow = (ox: number, oy: number, pad = 0) => {
+    const fronds = 8;
+    const rot = (seed % 4) * 0.2;
+    ctx.beginPath();
+    for (let i = 0; i < fronds; i += 1) {
+      const a0 = rot + (i / fronds) * Math.PI * 2;
+      const aMid = rot + ((i + 0.5) / fronds) * Math.PI * 2;
+      const outer = r * 1.04 + pad;
+      const inner = r * 0.74 + pad * 0.7;
+      const px = ox + Math.cos(a0) * inner;
+      const py = oy + Math.sin(a0) * inner;
+      const cx = ox + Math.cos(aMid) * outer;
+      const cy = oy + Math.sin(aMid) * outer;
+      if (i === 0) ctx.moveTo(px, py);
+      ctx.quadraticCurveTo(cx, cy, ox + Math.cos(rot + ((i + 1) / fronds) * Math.PI * 2) * inner, oy + Math.sin(rot + ((i + 1) / fronds) * Math.PI * 2) * inner);
+    }
+    ctx.closePath();
+  };
+
+  ctx.save();
+  ctx.globalAlpha = 0.2;
+  traceWillow(x + r * 0.22, y + r * 0.24);
+  ctx.fillStyle = WPA_SWATCHES.deepPine;
+  ctx.fill();
+  ctx.restore();
+
+  traceWillow(x, y, 1.5);
+  ctx.fillStyle = WPA_SWATCHES.warmInk;
+  ctx.fill();
+
+  traceWillow(x, y);
+  ctx.fillStyle = WPA_SWATCHES.mossGreen;
+  ctx.fill();
+
+  ctx.save();
+  traceWillow(x, y);
+  ctx.clip();
+  ctx.fillStyle = WPA_SWATCHES.forestGreen;
+  ctx.fillRect(x + r * 0.04, y - r * 1.2, r * 1.3, r * 2.4);
+  ctx.restore();
+
+  // Subtle sunlit crown dot
+  ctx.beginPath();
+  ctx.arc(x - r * 0.14, y - r * 0.14, r * 0.22, 0, Math.PI * 2);
+  ctx.fillStyle = WPA_SWATCHES.fairwayGreen;
+  ctx.fill();
+}
+
 // Pre-render static National Park silkscreen terrain layers once per hole/theme for 60fps
 function buildStaticTerrainCanvas(hole: HoleDefinition, theme: CourseMapTheme): HTMLCanvasElement {
   const scale = 2;
@@ -1152,8 +1340,17 @@ export function HoleMap({
         ctx.translate(tree.x + swayX, tree.y);
         ctx.rotate(swayRot);
 
+        const treeSeedInt = Math.round(tree.x + tree.y);
         if (tree.kind === "pine") {
           drawWpaPine(ctx, 0, 0, tree.canopyRadius, theme.pineSunlit, theme.pineShadow, true);
+        } else if (tree.kind === "birch") {
+          drawWpaBirch(ctx, 0, 0, tree.canopyRadius, treeSeedInt);
+        } else if (tree.kind === "maple") {
+          drawWpaMaple(ctx, 0, 0, tree.canopyRadius, treeSeedInt);
+        } else if (tree.kind === "cypress") {
+          drawWpaCypress(ctx, 0, 0, tree.canopyRadius);
+        } else if (tree.kind === "willow") {
+          drawWpaWillow(ctx, 0, 0, tree.canopyRadius, treeSeedInt);
         } else {
           drawWpaDeciduous(
             ctx,
@@ -1162,16 +1359,21 @@ export function HoleMap({
             tree.canopyRadius,
             theme.oakSunlit,
             theme.oakShadow,
-            Math.round(tree.x + tree.y),
+            treeSeedInt,
           );
         }
         ctx.restore();
 
-        // Subtle anchored trunk dot
+        // Subtle anchored trunk dot (pale bark ring for birch)
         ctx.beginPath();
         ctx.arc(tree.x, tree.y, tree.trunkRadius * 0.6, 0, Math.PI * 2);
-        ctx.fillStyle = theme.trunkFill;
+        ctx.fillStyle = tree.kind === "birch" ? WPA_SWATCHES.cream : theme.trunkFill;
         ctx.fill();
+        if (tree.kind === "birch") {
+          ctx.strokeStyle = WPA_SWATCHES.warmInk;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
       }
 
       // 6. Interactive Layer (Highest contrast, crisp 1.5px-2.5px #2B2A24 linework)

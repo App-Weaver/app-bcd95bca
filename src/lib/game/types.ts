@@ -5,12 +5,14 @@ export type Point = {
 
 export type Polygon = Point[];
 
+export type TreeKind = "pine" | "oak" | "birch" | "maple" | "cypress" | "willow";
+
 export type TreeObstacle = {
   x: number;
   y: number;
   trunkRadius: number;
   canopyRadius: number;
-  kind: "pine" | "oak";
+  kind: TreeKind;
 };
 
 export type WindState = {

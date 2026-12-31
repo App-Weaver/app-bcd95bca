@@ -14,6 +14,7 @@ import type {
   Point,
   Polygon,
   StandardCourseId,
+  TreeKind,
   TreeObstacle,
 } from "./types";
 
@@ -437,7 +438,7 @@ function buildDailyHoles(dateKey: string): HoleDefinition[] {
   indices.push(8); // Championship Finale stays Hole 9
 
   return indices.map((baseIdx, slot) => {
-    const base = PINECREST_HOLES[baseIdx];
+    const base = STANDARD_COURSES["pinecrest-9"].holes[baseIdx];
     const shouldMirror = rng() > 0.5;
     const windShiftDeg = Math.round(rng() * 360);
     const windSpeedMph = Math.min(16, Math.max(3, Math.round(base.baseWind.speedMph + (rng() * 6 - 3))));
@@ -484,6 +485,128 @@ export function isValidCourseId(value: unknown): value is CourseId {
   return typeof value === "string" && (ALL_COURSE_IDS as string[]).includes(value);
 }
 
+function pointInPolyLocal(pt: Point, poly: Polygon): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect =
+      yi > pt.y !== yj > pt.y &&
+      pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function nearAnyPoly(pt: Point, polys: Polygon[], pad: number): boolean {
+  if (polys.length === 0) return false;
+  const probes: Point[] =
+    pad > 0
+      ? [
+          pt,
+          { x: pt.x + pad, y: pt.y },
+          { x: pt.x - pad, y: pt.y },
+          { x: pt.x, y: pt.y + pad },
+          { x: pt.x, y: pt.y - pad },
+          { x: pt.x + pad * 0.7, y: pt.y + pad * 0.7 },
+          { x: pt.x - pad * 0.7, y: pt.y - pad * 0.7 },
+          { x: pt.x + pad * 0.7, y: pt.y - pad * 0.7 },
+          { x: pt.x - pad * 0.7, y: pt.y + pad * 0.7 },
+        ]
+      : [pt];
+  for (const poly of polys) {
+    for (const p of probes) {
+      if (pointInPolyLocal(p, poly)) return true;
+    }
+  }
+  return false;
+}
+
+const COURSE_TREE_PALETTES: Record<StandardCourseId, TreeKind[]> = {
+  "pinecrest-9": ["pine", "pine", "oak", "birch", "maple", "cypress", "willow"],
+  "meadowbrook-9": ["oak", "birch", "birch", "maple", "willow", "pine", "cypress"],
+  "whispering-woods-9": ["pine", "pine", "cypress", "cypress", "birch", "maple", "oak"],
+  "saltwind-bluffs-9": ["cypress", "cypress", "pine", "willow", "birch", "oak"],
+  "granite-peak-9": ["pine", "pine", "cypress", "birch", "oak", "maple"],
+  "redwood-canyon-9": ["pine", "cypress", "maple", "maple", "oak", "birch", "willow"],
+  "serpent-river-9": ["willow", "willow", "birch", "cypress", "oak", "maple", "pine"],
+};
+
+/**
+ * Deterministically populates abundant multi-variety woodland trees strictly outside fairways,
+ * water OB, path OB, tee pads, and baskets.
+ */
+function populateRoughWoodlands(
+  holes: HoleDefinition[],
+  courseId: StandardCourseId,
+): HoleDefinition[] {
+  const palette = COURSE_TREE_PALETTES[courseId];
+  return holes.map((hole) => {
+    const rng = createSeededRng(`${courseId}-rough-woods-h${hole.number}`);
+    // Preserve hand-placed trees while subtly diversifying a few existing oaks/pines
+    const trees: TreeObstacle[] = hole.trees.map((t, idx) => {
+      if (idx % 3 === 1) {
+        const alt = palette[Math.floor(rng() * palette.length)];
+        return { ...t, kind: alt };
+      }
+      return { ...t };
+    });
+
+    const stepX = 32;
+    const stepY = 32;
+    const margin = 22;
+
+    for (let gy = margin; gy <= hole.height - margin; gy += stepY) {
+      for (let gx = margin; gx <= hole.width - margin; gx += stepX) {
+        // High density (~82% fill) so the rough feels like a lush forest
+        if (rng() > 0.82) continue;
+
+        const cx = Math.round(gx + (rng() - 0.5) * 20);
+        const cy = Math.round(gy + (rng() - 0.5) * 20);
+        if (cx < margin || cx > hole.width - margin || cy < margin || cy > hole.height - margin) {
+          continue;
+        }
+        const pt: Point = { x: cx, y: cy };
+
+        // Keep clear of tee and basket
+        if (Math.hypot(cx - hole.tee.x, cy - hole.tee.y) < 46) continue;
+        if (Math.hypot(cx - hole.basket.x, cy - hole.basket.y) < 44) continue;
+
+        // Strictly outside fairways, water OB, and path OB
+        if (nearAnyPoly(pt, hole.fairways, 16)) continue;
+        if (nearAnyPoly(pt, hole.waterOb, 12)) continue;
+        if (nearAnyPoly(pt, hole.pathOb, 12)) continue;
+
+        const kind = palette[Math.floor(rng() * palette.length)];
+        const canopyRadius =
+          kind === "cypress"
+            ? Math.round(16 + rng() * 6)
+            : kind === "birch"
+              ? Math.round(15 + rng() * 6)
+              : Math.round(17 + rng() * 8);
+        const trunkRadius = Math.max(6, Math.round(canopyRadius * 0.32));
+
+        // Avoid stacking directly on top of another tree
+        let tooClose = false;
+        for (const existing of trees) {
+          const minDist = (existing.canopyRadius + canopyRadius) * 0.68;
+          if (Math.hypot(cx - existing.x, cy - existing.y) < minDist) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (tooClose) continue;
+
+        trees.push({ x: cx, y: cy, trunkRadius, canopyRadius, kind });
+      }
+    }
+
+    return { ...hole, trees };
+  });
+}
+
 export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
   "pinecrest-9": {
     id: "pinecrest-9",
@@ -493,7 +616,7 @@ export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
     theme: "Classic Woodland",
     difficulty: "Standard",
     description: "Balanced woodland opener with doglegs, a creek crossing, an island green, and a par-5 finale.",
-    holes: PINECREST_HOLES,
+    holes: populateRoughWoodlands(PINECREST_HOLES, "pinecrest-9"),
   },
   "meadowbrook-9": {
     id: "meadowbrook-9",
@@ -503,7 +626,7 @@ export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
     theme: "Open Parkland",
     difficulty: "Friendly",
     description: "Wide sweeping park fairways, gentle breezes, open oak groves, and scenic duck ponds.",
-    holes: MEADOWBROOK_HOLES,
+    holes: populateRoughWoodlands(MEADOWBROOK_HOLES, "meadowbrook-9"),
   },
   "whispering-woods-9": {
     id: "whispering-woods-9",
@@ -513,7 +636,7 @@ export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
     theme: "Technical Woods",
     difficulty: "Challenging",
     description: "Tight cedar tunnels, split timber lanes, and sharp doglegs where shot shape rules.",
-    holes: WHISPERING_WOODS_HOLES,
+    holes: populateRoughWoodlands(WHISPERING_WOODS_HOLES, "whispering-woods-9"),
   },
   "saltwind-bluffs-9": {
     id: "saltwind-bluffs-9",
@@ -523,7 +646,7 @@ export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
     theme: "Coastal Bluffs",
     difficulty: "Tough",
     description: "Stiff 11–16 mph sea winds, ocean cliff water OB, tidal cove carries, and a jetty island.",
-    holes: SALTWIND_BLUFFS_HOLES,
+    holes: populateRoughWoodlands(SALTWIND_BLUFFS_HOLES, "saltwind-bluffs-9"),
   },
   "granite-peak-9": {
     id: "granite-peak-9",
@@ -533,7 +656,7 @@ export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
     theme: "Championship",
     difficulty: "Pro",
     description: "Long par-4 and par-5 alpine gauntlets with twin water carries, narrow landing zones, and mountain gusts.",
-    holes: GRANITE_PEAK_HOLES,
+    holes: populateRoughWoodlands(GRANITE_PEAK_HOLES, "granite-peak-9"),
   },
   "redwood-canyon-9": {
     id: "redwood-canyon-9",
@@ -543,7 +666,7 @@ export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
     theme: "Long Canyon",
     difficulty: "Pro",
     description: "Long curving canyon par-4s and par-5s with sweeping S-bends and mid-fairway redwood obstacles.",
-    holes: REDWOOD_CANYON_HOLES,
+    holes: populateRoughWoodlands(REDWOOD_CANYON_HOLES, "redwood-canyon-9"),
   },
   "serpent-river-9": {
     id: "serpent-river-9",
@@ -553,7 +676,7 @@ export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
     theme: "Master River",
     difficulty: "Pro",
     description: "Marathon winding river-valley fairways with dramatic curves, water crossings, and dense fairway guardians.",
-    holes: SERPENT_RIVER_HOLES,
+    holes: populateRoughWoodlands(SERPENT_RIVER_HOLES, "serpent-river-9"),
   },
 };
 
