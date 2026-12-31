@@ -18,6 +18,7 @@ type ControlDeckProps = {
   selectedEffectId: string | null;
   dealKey: number;
   disabled: boolean;
+  tutorialHighlight?: "disc" | "effect_and_throw" | "throw" | null;
   onSelectDisc: (id: string) => void;
   onSelectEffect: (id: string) => void;
   onThrow: () => void;
@@ -47,6 +48,7 @@ export function ControlDeck({
   selectedEffectId,
   dealKey,
   disabled,
+  tutorialHighlight = null,
   onSelectDisc,
   onSelectEffect,
   onThrow,
@@ -297,15 +299,19 @@ export function ControlDeck({
                       card.cardType === "effect"
                         ? isArmed
                           ? "card-effect-selected"
-                          : "drop-shadow-[2px_2px_0_#1F352B]"
+                          : tutorialHighlight === "effect_and_throw"
+                            ? "tutorial-highlight-effect"
+                            : "drop-shadow-[2px_2px_0_#1F352B]"
                         : "rounded-[6px]"
                     } ${
                       card.cardType === "disc"
                         ? isSelected
                           ? "ring-2 ring-[#D8A24A] shadow-[3px_3px_0_#C9683A]"
-                          : isInspected
-                            ? "ring-2 ring-[#F4EFE1] shadow-[3px_3px_0_#1F352B]"
-                            : "shadow-[2px_2px_0_#1F352B]"
+                          : tutorialHighlight === "disc"
+                            ? "tutorial-highlight"
+                            : isInspected
+                              ? "ring-2 ring-[#F4EFE1] shadow-[3px_3px_0_#1F352B]"
+                              : "shadow-[2px_2px_0_#1F352B]"
                         : ""
                     }`}
                   >
@@ -356,13 +362,17 @@ export function ControlDeck({
                       card.cardType === "effect"
                         ? isArmed
                           ? "card-effect-selected -translate-y-1.5"
-                          : "drop-shadow-[2px_3px_0_#1F352B] hover:-translate-y-1"
+                          : tutorialHighlight === "effect_and_throw"
+                            ? "tutorial-highlight-effect -translate-y-1"
+                            : "drop-shadow-[2px_3px_0_#1F352B] hover:-translate-y-1"
                         : "rounded-[6px]"
                     } ${
                       card.cardType === "disc"
                         ? isSelected
                           ? "-translate-y-1.5 ring-2 ring-[#D8A24A] shadow-[3px_4px_0_#C9683A]"
-                          : "shadow-[2px_3px_0_#1F352B] hover:-translate-y-1 hover:ring-2 hover:ring-[#D8A24A]/80"
+                          : tutorialHighlight === "disc"
+                            ? "tutorial-highlight -translate-y-1"
+                            : "shadow-[2px_3px_0_#1F352B] hover:-translate-y-1 hover:ring-2 hover:ring-[#D8A24A]/80"
                         : ""
                     }`}
                   >
@@ -399,7 +409,11 @@ export function ControlDeck({
               onThrow();
             }}
             disabled={disabled || !selectedDisc}
-            className="wpa-cta wpa-display flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-base font-bold transition duration-150 disabled:cursor-not-allowed disabled:bg-[#D5C5A3] disabled:text-[#2B2A24]/60 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
+            className={`wpa-cta wpa-display flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-base font-bold transition duration-150 disabled:cursor-not-allowed disabled:bg-[#D5C5A3] disabled:text-[#2B2A24]/60 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
+              selectedDisc && (tutorialHighlight === "throw" || tutorialHighlight === "effect_and_throw")
+                ? "tutorial-highlight"
+                : ""
+            }`}
           >
             <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate">

@@ -9,6 +9,7 @@ import {
   Leaf,
   Navigation,
   RotateCcw,
+  Sparkles,
   Trophy,
   Volume2,
   VolumeX,
@@ -76,6 +77,9 @@ import {
 } from "@/lib/game/types";
 import { createHubBridge } from "@/lib/hub-bridge";
 
+type TutorialStep = "pick_disc" | "aim_and_wind" | "effect_or_throw" | "throw_done" | null;
+const TUTORIAL_STORAGE_KEY = "discards_first_throw_tutorial_v1";
+
 type ConfirmAction =
   | { kind: "restart_hole" }
   | { kind: "restart_round" }
@@ -125,6 +129,7 @@ export function DiscardsGame() {
   // Card fan-in animation generation (incremented when starting a round or redrawing hand)
   const [dealKey, setDealKey] = useState(1);
   const [dockHeight, setDockHeight] = useState(184);
+  const [tutorialStep, setTutorialStep] = useState<TutorialStep>(null);
   const dockRef = useRef<HTMLDivElement | null>(null);
 
   const hubBridgeRef = useRef<ReturnType<typeof createHubBridge> | null>(null);
@@ -342,16 +347,41 @@ export function DiscardsGame() {
     }
   };
 
+  const dismissTutorial = useCallback(() => {
+    setTutorialStep(null);
+    try {
+      window.localStorage.setItem(TUTORIAL_STORAGE_KEY, "done");
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const handleSelectDisc = useCallback((id: string) => {
     playCardSelect(false);
-    setRound((prev) => ({
-      ...prev,
-      selectedDiscId: prev.selectedDiscId === id ? null : id,
-    }));
+    setRound((prev) => {
+      const nextSelected = prev.selectedDiscId === id ? null : id;
+      setTutorialStep((step) => {
+        if (step === "pick_disc" && nextSelected) return "aim_and_wind";
+        if (step === "throw_done") {
+          try {
+            window.localStorage.setItem(TUTORIAL_STORAGE_KEY, "done");
+          } catch {
+            // ignore
+          }
+          return null;
+        }
+        return step;
+      });
+      return {
+        ...prev,
+        selectedDiscId: nextSelected,
+      };
+    });
   }, []);
 
   const handleSelectEffect = useCallback((id: string) => {
     playCardSelect(true);
+    setTutorialStep((step) => (step === "aim_and_wind" ? "effect_or_throw" : step));
     setRound((prev) => ({
       ...prev,
       selectedEffectId: prev.selectedEffectId === id ? null : id,
@@ -384,11 +414,13 @@ export function DiscardsGame() {
   }, [round, animatingThrow, persistActiveRound]);
 
   const handleAimChange = useCallback((newAngleRad: number) => {
+    setTutorialStep((step) => (step === "aim_and_wind" ? "effect_or_throw" : step));
     setRound((prev) => ({ ...prev, aimAngleRad: newAngleRad }));
   }, []);
 
   const handleRotateAim = useCallback((deltaDeg: number) => {
     playAimTick();
+    setTutorialStep((step) => (step === "aim_and_wind" ? "effect_or_throw" : step));
     const deltaRad = (deltaDeg * Math.PI) / 180;
     setRound((prev) => ({ ...prev, aimAngleRad: prev.aimAngleRad + deltaRad }));
   }, []);
@@ -429,6 +461,17 @@ export function DiscardsGame() {
     };
 
     setAnimatingThrow(resolved);
+    setTutorialStep((step) => {
+      if (step === "pick_disc" || step === "aim_and_wind" || step === "effect_or_throw") {
+        try {
+          window.localStorage.setItem(TUTORIAL_STORAGE_KEY, "done");
+        } catch {
+          // ignore
+        }
+        return "throw_done";
+      }
+      return step;
+    });
   }, [selectedDisc, selectedEffect, round, animatingThrow, currentHole, preview, roundBalanceVersion]);
 
   const handleThrowAnimationComplete = useCallback(() => {
@@ -655,6 +698,15 @@ export function DiscardsGame() {
       setRound(fresh);
       setDealKey((k) => k + 1);
       setScreen("play");
+      try {
+        if (window.localStorage.getItem(TUTORIAL_STORAGE_KEY) !== "done") {
+          setTutorialStep("pick_disc");
+        } else {
+          setTutorialStep(null);
+        }
+      } catch {
+        setTutorialStep("pick_disc");
+      }
       setAnimatingThrow(null);
       setStatusBanner(null);
       setNewlyUnlocked([]);
@@ -1082,6 +1134,17 @@ export function DiscardsGame() {
                   <div className="my-1 border-t border-[#2B2A24]/25" />
                   <button
                     type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setTutorialStep(selectedDisc ? "aim_and_wind" : "pick_disc");
+                    }}
+                    className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-left hover:bg-[#E6DEC8]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[#C9683A]" />
+                    First-Throw Tutorial
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setConfirmAction({ kind: "restart_hole" })}
                     className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-left hover:bg-[#E6DEC8]"
                   >
@@ -1113,7 +1176,9 @@ export function DiscardsGame() {
         {/* Floating Wind Compass & Lie/Distance Readout Parchment Tags */}
         <div className="flex items-start justify-between gap-2">
           <div
-            className="wpa-tag pointer-events-auto flex items-center gap-2 px-2.5 py-1"
+            className={`wpa-tag pointer-events-auto flex items-center gap-2 px-2.5 py-1 ${
+              tutorialStep === "aim_and_wind" ? "tutorial-highlight" : ""
+            }`}
             title="Current wind direction and speed (affects disc flight)"
           >
             <div className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#4F7B8A]">
@@ -1161,7 +1226,13 @@ export function DiscardsGame() {
             </div>
           )}
 
-          <div className="wpa-tag pointer-events-auto flex items-center gap-1.5 px-2.5 py-1">
+          <div
+            className={`wpa-tag pointer-events-auto flex items-center gap-1.5 px-2.5 py-1 ${
+              tutorialStep === "aim_and_wind" || tutorialStep === "throw_done"
+                ? "tutorial-highlight"
+                : ""
+            }`}
+          >
             <span className="tabular-nums text-xs font-extrabold text-[#1F352B]">{distToPinFt} ft</span>
             <span className="text-[10px] font-semibold text-[#345641]">to pin</span>
             <span
@@ -1246,6 +1317,57 @@ export function DiscardsGame() {
         </div>
       )}
 
+      {/* Interactive First-Throw Tutorial Callout (non-blocking, guides player live through Throw 1) */}
+      {tutorialStep && round.status === "playing" && !animatingThrow && (
+        <div
+          role="region"
+          aria-label="First-throw tutorial"
+          style={{ bottom: `${dockHeight + (statusBanner ? 58 : 12)}px` }}
+          className="animate-notice-in pointer-events-auto absolute inset-x-3 z-30 mx-auto flex max-w-lg items-center justify-between gap-2.5 rounded-[6px] border-2 border-[#2B2A24] bg-[#F4EFE1] px-3 py-2 text-[#2B2A24] shadow-[4px_4px_0_#1F352B]"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="wpa-display rounded-[3px] border border-[#2B2A24] bg-[#D8A24A] px-1.5 py-0.5 text-[9px] font-bold text-[#2B2A24]">
+                {tutorialStep === "pick_disc"
+                  ? "Step 1 / 4 · Pick a Disc"
+                  : tutorialStep === "aim_and_wind"
+                    ? "Step 2 / 4 · Check Wind & Aim"
+                    : tutorialStep === "effect_or_throw"
+                      ? "Step 3 / 4 · Optional Effect & Throw"
+                      : "Step 4 / 4 · First Throw Complete"}
+              </span>
+            </div>
+            <p className="mt-1 text-xs leading-snug font-semibold text-[#1F352B]">
+              {tutorialStep === "pick_disc"
+                ? "Tap any highlighted Disc card below to preview its flight arc and landing zone."
+                : tutorialStep === "aim_and_wind"
+                  ? "Check the highlighted Wind & Distance tags, then drag the aim handle on the map (or press ← / →)."
+                  : tutorialStep === "effect_or_throw"
+                    ? "Tap an optional Effect card to boost your shot, or hit the highlighted THROW button (Space)!"
+                    : "Nice throw! Your hand refills automatically—sink it into the chains to complete Hole 1."}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {tutorialStep === "aim_and_wind" && (
+              <button
+                type="button"
+                onClick={() => setTutorialStep("effect_or_throw")}
+                className="wpa-display rounded-[4px] border border-[#2B2A24] bg-[#C9683A] px-2 py-1 text-[10px] font-bold text-[#F4EFE1] hover:bg-[#B24C2B] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
+              >
+                Next
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={dismissTutorial}
+              className="wpa-display rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] px-2 py-1 text-[10px] font-bold text-[#2B2A24] hover:bg-[#D5C5A3] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
+            >
+              {tutorialStep === "throw_done" ? "Got it" : "Skip"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Permanently Docked Bottom Controls & Physical Card Hand Overlay */}
       <div ref={dockRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
         <ControlDeck
@@ -1256,6 +1378,15 @@ export function DiscardsGame() {
           selectedEffectId={round.selectedEffectId}
           dealKey={dealKey}
           disabled={round.status !== "playing" || Boolean(animatingThrow)}
+          tutorialHighlight={
+            tutorialStep === "pick_disc"
+              ? "disc"
+              : tutorialStep === "effect_or_throw"
+                ? round.hand.some((c) => c.cardType === "effect")
+                  ? "effect_and_throw"
+                  : "throw"
+                : null
+          }
           onSelectDisc={handleSelectDisc}
           onSelectEffect={handleSelectEffect}
           onThrow={handleThrow}
