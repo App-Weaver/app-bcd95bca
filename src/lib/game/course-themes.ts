@@ -197,7 +197,7 @@ export const COURSE_MAP_THEMES: Record<CourseId, CourseMapTheme> = {
     backdrop: WPA_SWATCHES.deepPine,
     roughBase: WPA_SWATCHES.forestGreen,
     contourBandA: WPA_SWATCHES.sageGreen,
-    contourBandB: WPA_SWATCHES.slateBlue,
+    contourBandB: WPA_SWATCHES.mossGreen,
     fairway: WPA_SWATCHES.fairwayGreen,
     fairwayStripe: WPA_SWATCHES.meadowGold,
     fairwayPattern: "tight",

@@ -343,7 +343,7 @@ function drawWpaBirch(
   ctx.restore();
 }
 
-// Draw a 5-point autumn maple (star-lobed silhouette in terracotta / burnt orange)
+// Draw a lush autumn maple canopy (organic multi-lobed foliage crown in terracotta, burnt orange, and golden ochre)
 function drawWpaMaple(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -351,41 +351,62 @@ function drawWpaMaple(
   r: number,
   seed: number,
 ) {
-  const traceMaple = (ox: number, oy: number, pad = 0) => {
-    const points = 5;
-    const baseAngle = -Math.PI / 2 + ((seed % 5) - 2) * 0.14;
+  const rot = ((seed % 7) - 3) * 0.18;
+  const lobes = [
+    { a: rot + 0.0, d: 0.44, rad: 0.54 },
+    { a: rot + 0.92, d: 0.48, rad: 0.5 },
+    { a: rot + 1.84, d: 0.42, rad: 0.52 },
+    { a: rot + 2.74, d: 0.48, rad: 0.48 },
+    { a: rot + 3.66, d: 0.44, rad: 0.54 },
+    { a: rot + 4.58, d: 0.48, rad: 0.48 },
+    { a: rot + 5.46, d: 0.42, rad: 0.5 },
+  ];
+
+  const traceMapleCrown = (ox: number, oy: number, pad = 0) => {
     ctx.beginPath();
-    for (let i = 0; i < points * 2; i += 1) {
-      const a = baseAngle + (i * Math.PI) / points;
-      const rad = (i % 2 === 0 ? r * 1.02 : r * 0.58) + pad;
-      const px = ox + Math.cos(a) * rad;
-      const py = oy + Math.sin(a) * rad;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
+    ctx.moveTo(ox + r * 0.68 + pad, oy);
+    ctx.arc(ox, oy, r * 0.68 + pad, 0, Math.PI * 2);
+    for (const l of lobes) {
+      const lx = ox + Math.cos(l.a) * r * l.d;
+      const ly = oy + Math.sin(l.a) * r * l.d;
+      const lr = r * l.rad + pad;
+      ctx.moveTo(lx + lr, ly);
+      ctx.arc(lx, ly, lr, 0, Math.PI * 2);
     }
-    ctx.closePath();
   };
 
+  // Flat offset shadow
   ctx.save();
   ctx.globalAlpha = 0.22;
-  traceMaple(x + r * 0.22, y + r * 0.24);
+  traceMapleCrown(x + r * 0.22, y + r * 0.25);
   ctx.fillStyle = WPA_SWATCHES.deepPine;
   ctx.fill();
   ctx.restore();
 
-  traceMaple(x, y, 1.5);
+  // Crisp thin outer silhouette border
+  traceMapleCrown(x, y, 1.5);
   ctx.fillStyle = WPA_SWATCHES.warmInk;
   ctx.fill();
 
-  traceMaple(x, y);
+  // Sunlit terracotta base crown
+  traceMapleCrown(x, y);
   ctx.fillStyle = WPA_SWATCHES.terracotta;
   ctx.fill();
 
+  // Shadowed right half in deeper burnt orange
   ctx.save();
-  traceMaple(x, y);
+  traceMapleCrown(x, y);
   ctx.clip();
   ctx.fillStyle = WPA_SWATCHES.burntOrange;
-  ctx.fillRect(x + r * 0.02, y - r * 1.3, r * 1.3, r * 2.6);
+  ctx.fillRect(x + r * 0.04, y - r * 1.25, r * 1.3, r * 2.5);
+
+  // Sunlit upper-left golden-ochre autumn leaf clusters
+  ctx.fillStyle = WPA_SWATCHES.ochre;
+  ctx.beginPath();
+  ctx.arc(x - r * 0.28, y - r * 0.26, r * 0.32, 0, Math.PI * 2);
+  ctx.arc(x - r * 0.44, y + r * 0.04, r * 0.24, 0, Math.PI * 2);
+  ctx.arc(x - r * 0.04, y - r * 0.44, r * 0.22, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
