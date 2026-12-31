@@ -49,11 +49,9 @@ type CourseSelectScreenProps = {
 
 function DifficultyBadge({ difficulty }: { difficulty: CourseDifficulty }) {
   const styles: Record<CourseDifficulty, string> = {
-    Friendly: "bg-[#A7B57E] text-[#1F352B]",
-    Standard: "bg-[#7AA1AD] text-[#1F352B]",
-    Challenging: "bg-[#D8A24A] text-[#2B2A24]",
-    Tough: "bg-[#C9683A] text-[#F4EFE1]",
-    Pro: "bg-[#B24C2B] text-[#F4EFE1]",
+    Beginner: "bg-[#A7B57E] text-[#1F352B]",
+    Easy: "bg-[#7AA1AD] text-[#1F352B]",
+    Standard: "bg-[#D8A24A] text-[#2B2A24]",
   };
   return (
     <span
@@ -356,10 +354,10 @@ export function CourseSelectScreen({
 
         {/* Branching Course Progression */}
         <div className="space-y-5">
-          {/* Tier 1: Original Course */}
-          <section aria-label="Starting course">
+          {/* Tier 1: Beginner */}
+          <section aria-label="Beginner starting course">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#C8C794]">
-              <span>1. Starting Course</span>
+              <span>1. Beginner — Starting Course</span>
               <span className="h-[2px] flex-1 bg-[#4E7454]" />
             </div>
             <CourseCard
@@ -370,10 +368,10 @@ export function CourseSelectScreen({
             />
           </section>
 
-          {/* Tier 2: Branching Path (2 courses open together) */}
-          <section aria-label="Branching courses">
+          {/* Tier 2: Beginner & Easy Branching Path (2 courses open together) */}
+          <section aria-label="Beginner and easy branching courses">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#C8C794]">
-              <span>2. Choose Your Route (Unlocks Together)</span>
+              <span>2. Beginner &amp; Easy — Choose Your Route (Unlocks Together)</span>
               <span className="h-[2px] flex-1 bg-[#4E7454]" />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -392,10 +390,10 @@ export function CourseSelectScreen({
             </div>
           </section>
 
-          {/* Tier 3: Coastal Course */}
-          <section aria-label="Coastal course">
+          {/* Tier 3: Easy Coastal */}
+          <section aria-label="Easy coastal course">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#7AA1AD]">
-              <span>3. Coastal Challenge</span>
+              <span>3. Easy — Coastal Bluffs</span>
               <span className="h-[2px] flex-1 bg-[#4F7B8A]" />
             </div>
             <CourseCard
@@ -406,10 +404,10 @@ export function CourseSelectScreen({
             />
           </section>
 
-          {/* Tier 4: Championship */}
-          <section aria-label="Championship course">
+          {/* Tier 4: Standard Alpine */}
+          <section aria-label="Standard alpine course">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#D8A24A]">
-              <span>4. Championship Course</span>
+              <span>4. Standard — Alpine Ridge</span>
               <span className="h-[2px] flex-1 bg-[#C68E3F]" />
             </div>
             <CourseCard
@@ -420,10 +418,10 @@ export function CourseSelectScreen({
             />
           </section>
 
-          {/* Tier 5: Master Expeditions */}
-          <section aria-label="Master expeditions">
+          {/* Tier 5: Standard Long Courses */}
+          <section aria-label="Standard long courses">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#C9683A]">
-              <span>5. Master Expeditions</span>
+              <span>5. Standard — Long Curving Courses</span>
               <span className="h-[2px] flex-1 bg-[#C9683A]/70" />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
