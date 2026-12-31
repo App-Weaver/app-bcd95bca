@@ -94,18 +94,31 @@ export function hasOnlyEffectCards(hand: HandCard[]): boolean {
   return hand.length > 0 && hand.every((card) => card.cardType === "effect");
 }
 
+export function hasFreeRedrawCard(hand: HandCard[]): boolean {
+  return hand.some((card) => card.cardType === "effect" && card.kind === "free_redraw");
+}
+
 export function discardHandAndRedraw(
   state: RoundState,
   rng: () => number = Math.random,
-): { nextState: RoundState; reshuffled: boolean; penaltyStrokes: number } {
+): {
+  nextState: RoundState;
+  reshuffled: boolean;
+  penaltyStrokes: number;
+  usedFreeRedrawCard: boolean;
+} {
+  const onlyEffects = hasOnlyEffectCards(state.hand);
+  const usedFreeRedrawCard =
+    !onlyEffects && !state.hasRedrawnSinceLastThrow && hasFreeRedrawCard(state.hand);
   const penaltyStrokes =
-    hasOnlyEffectCards(state.hand) || state.hasRedrawnSinceLastThrow ? 0 : 1;
+    onlyEffects || state.hasRedrawnSinceLastThrow || usedFreeRedrawCard ? 0 : 1;
   const nextDiscard = [...state.discard, ...state.hand];
   const drawn = drawUpToHandSize([], state.deck, nextDiscard, HAND_SIZE, rng);
 
   return {
     reshuffled: drawn.reshuffled,
     penaltyStrokes,
+    usedFreeRedrawCard,
     nextState: {
       ...state,
       holeStrokes: state.holeStrokes + penaltyStrokes,

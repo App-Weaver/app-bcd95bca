@@ -82,7 +82,11 @@ export function ControlDeck({
   const inspectedCard: HandCard | null = hand.find((c) => c.id === inspectedCardId) ?? null;
 
   const isOnlyEffects = hand.length > 0 && hand.every((card) => card.cardType === "effect");
-  const isFreeRedraw = isOnlyEffects || alreadyRedrawnBeforeThrow;
+  const hasFreeRedrawCard = hand.some(
+    (card) => card.cardType === "effect" && card.kind === "free_redraw",
+  );
+  const isFreeRedrawArmed = selectedEffect?.kind === "free_redraw";
+  const isFreeRedraw = isOnlyEffects || alreadyRedrawnBeforeThrow || hasFreeRedrawCard;
 
   // Dismiss any held phone inspection card if the hand changes or interaction becomes disabled
   useEffect(() => {
@@ -424,22 +428,32 @@ export function ControlDeck({
             type="button"
             onClick={() => {
               setInspectedCardId(null);
-              onThrow();
+              if (isFreeRedrawArmed) {
+                onDiscardHand();
+              } else {
+                onThrow();
+              }
             }}
-            disabled={disabled || !selectedDisc}
+            disabled={disabled || (!isFreeRedrawArmed && !selectedDisc)}
             className={`wpa-cta wpa-display flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-base font-bold transition duration-150 disabled:cursor-not-allowed disabled:bg-[#D5C5A3] disabled:text-[#2B2A24]/60 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
               selectedDisc && (tutorialHighlight === "throw" || tutorialHighlight === "effect_and_throw")
                 ? "tutorial-highlight"
                 : ""
             }`}
           >
-            <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {isFreeRedrawArmed ? (
+              <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
             <span className="truncate">
-              {selectedDisc
-                ? selectedEffect
-                  ? `THROW · ${selectedDisc.shortName} (${selectedEffect.shortTag})`
-                  : `THROW · ${selectedDisc.shortName}`
-                : "SELECT A DISC CARD"}
+              {isFreeRedrawArmed
+                ? "PLAY FREE REDRAW · 0 PENALTY"
+                : selectedDisc
+                  ? selectedEffect
+                    ? `THROW · ${selectedDisc.shortName} (${selectedEffect.shortTag})`
+                    : `THROW · ${selectedDisc.shortName}`
+                  : "SELECT A DISC CARD"}
             </span>
           </button>
 
@@ -455,14 +469,18 @@ export function ControlDeck({
                 ? "Only effect cards in hand — discard hand and draw 7 new cards for free"
                 : alreadyRedrawnBeforeThrow
                   ? "Already redrawn before throwing — discard hand and draw 7 new cards with no extra penalty"
-                  : "Discard current hand and draw 7 new cards (+1 stroke penalty)"
+                  : hasFreeRedrawCard
+                    ? "Free Redraw card in hand — discard hand and draw 7 new cards with no +1 penalty"
+                    : "Discard current hand and draw 7 new cards (+1 stroke penalty)"
             }
             aria-label={
               isOnlyEffects
                 ? "Redraw hand for free (only effect cards in hand)"
                 : alreadyRedrawnBeforeThrow
                   ? "Redraw hand for free (already redrawn before throwing)"
-                  : "Redraw hand (+1 stroke penalty)"
+                  : hasFreeRedrawCard
+                    ? "Redraw hand for free (using Free Redraw card)"
+                    : "Redraw hand (+1 stroke penalty)"
             }
             className="wpa-tag flex h-11 shrink-0 items-center justify-center gap-1 px-3 text-xs font-extrabold transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
           >

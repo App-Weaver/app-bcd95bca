@@ -334,6 +334,43 @@ export const EffectIllustration = memo(function EffectIllustration({
           <circle cx="12" cy="30" r="2.2" fill={color} />
         </svg>
       );
+    case "free_redraw":
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <path
+            d="M27.5 14.5A10 10 0 0 0 10 11.5L7.5 14"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path
+            d="M7.5 8.5V14H13"
+            stroke={color}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path
+            d="M8.5 21.5A10 10 0 0 0 26 24.5L28.5 22"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <path
+            d="M28.5 27.5V22H23"
+            stroke={color}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        </svg>
+      );
   }
 });
 

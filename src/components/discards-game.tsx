@@ -397,7 +397,8 @@ export function DiscardsGame() {
     if (round.status !== "playing" || animatingThrow) return;
     playCardSelect(false);
     setResumableRound(null);
-    const { nextState, reshuffled, penaltyStrokes } = discardHandAndRedraw(round);
+    const { nextState, reshuffled, penaltyStrokes, usedFreeRedrawCard } =
+      discardHandAndRedraw(round);
     setRound(nextState);
     setDealKey((k) => k + 1);
     persistActiveRound(nextState);
@@ -407,6 +408,13 @@ export function DiscardsGame() {
           ? "Redrew 7 cards (+1 stroke penalty; deck reshuffled)."
           : "Redrew 7 cards (+1 stroke penalty).",
         tone: "warn",
+      });
+    } else if (usedFreeRedrawCard) {
+      setStatusBanner({
+        text: reshuffled
+          ? "Played Free Redraw — drew 7 fresh cards with no penalty (deck reshuffled)."
+          : "Played Free Redraw — drew 7 fresh cards with no penalty.",
+        tone: "good",
       });
     } else if (round.hasRedrawnSinceLastThrow) {
       setStatusBanner({

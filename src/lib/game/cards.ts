@@ -391,6 +391,13 @@ const EFFECT_SPECS: EffectSpec[] = [
     badge: "Curve",
     tooltip: "Adds +95 ft of sweeping right-curving anhyzer turn to any throw to carve wide around doglegs.",
   },
+  {
+    kind: "free_redraw",
+    name: "Free Redraw",
+    shortTag: "0 Penalty",
+    badge: "Hand",
+    tooltip: "Discard your hand and draw 7 fresh cards with no +1 stroke penalty.",
+  },
 ];
 
 export function shuffleWithRng<T>(items: T[], rng: () => number): T[] {
@@ -504,5 +511,7 @@ export function getEffectAccent(kind: EffectKind): { bg: string; border: string;
     case "hard_hyzer":
     case "hard_anhyzer":
       return { bg: "#EDE0EA", border: "#6E4068", text: "#4B2647" };
+    case "free_redraw":
+      return { bg: "#D5EAD8", border: "#2F6B48", text: "#1B462E" };
   }
 }

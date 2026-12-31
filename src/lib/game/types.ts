@@ -134,7 +134,8 @@ export type EffectKind =
   | "chain_magnet"
   | "extra_turn"
   | "hard_hyzer"
-  | "hard_anhyzer";
+  | "hard_anhyzer"
+  | "free_redraw";
 
 export type EffectCard = {
   id: string;
