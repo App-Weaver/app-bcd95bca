@@ -1,22 +1,82 @@
 @import "tailwindcss";
 
 :root {
-  --background: #052e16;
-  --foreground: #0f172a;
-  --primary: #166534;
+  --background: #1F352B;
+  --foreground: #2B2A24;
+  --primary: #C9683A;
+  --wpa-cream: #F4EFE1;
+  --wpa-parchment: #E6DEC8;
+  --wpa-pine: #1F352B;
+  --wpa-forest: #345641;
+  --wpa-sage: #4E7454;
+  --wpa-moss: #75966B;
+  --wpa-fairway: #A7B57E;
+  --wpa-meadow: #C8C794;
+  --wpa-terracotta: #C9683A;
+  --wpa-rust: #B24C2B;
+  --wpa-ochre: #D8A24A;
+  --wpa-gold: #C68E3F;
+  --wpa-slate: #4F7B8A;
+  --wpa-mist: #7AA1AD;
+  --wpa-sand: #D5C5A3;
+  --wpa-ink: #2B2A24;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-sans), "Work Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), "Barlow Condensed", "Oswald", ui-sans-serif, system-ui, sans-serif;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+/* Mid-Century National Park WPA Poster Typography & Flat Parchment Surfaces */
+.wpa-display {
+  font-family: var(--font-display), "Barlow Condensed", "Oswald", ui-sans-serif, system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.wpa-display-shadow {
+  text-shadow: 2px 2px 0 #1F352B;
+}
+
+.wpa-tag {
+  background-color: #F4EFE1;
+  color: #2B2A24;
+  border: 1.5px solid #2B2A24;
+  border-radius: 5px;
+  box-shadow: 2px 2px 0 #1F352B;
+}
+
+.wpa-tag-dark {
+  background-color: #1F352B;
+  color: #F4EFE1;
+  border: 1.5px solid #2B2A24;
+  border-radius: 5px;
+  box-shadow: 2px 2px 0 #2B2A24;
+}
+
+.wpa-cta {
+  background-color: #C9683A;
+  color: #F4EFE1;
+  border: 2px solid #2B2A24;
+  border-radius: 5px;
+  box-shadow: 3px 3px 0 #1F352B;
+}
+
+.wpa-cta:hover {
+  background-color: #B24C2B;
+}
+
+.wpa-cta:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #1F352B;
 }
 
 /* Prevent text selection and native mobile callout menus when holding down on cards */
@@ -44,7 +104,7 @@ body {
 
 /* Unclipped outer outline that follows the chamfered Effect card polygon when selected */
 .card-effect-selected {
-  filter: drop-shadow(0 0 2px #facc15) drop-shadow(0 0 3px #facc15) drop-shadow(0 10px 20px rgba(2, 6, 23, 0.7));
+  filter: drop-shadow(0 0 2px #D8A24A) drop-shadow(2px 3px 0 #1F352B);
 }
 
 @keyframes notice-in {

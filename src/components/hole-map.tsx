@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Crosshair, Minus, Plus } from "lucide-react";
-import { getCourseMapTheme } from "@/lib/game/course-themes";
+import { getCourseMapTheme, WPA_SWATCHES, type CourseMapTheme } from "@/lib/game/course-themes";
 import type {
   CourseId,
   HoleDefinition,
@@ -83,12 +83,12 @@ function samplePathByArcLength(
 }
 
 const SURFACE_BADGE: Record<SurfaceKind, { label: string; color: string; bg: string }> = {
-  tee: { label: "TEE", color: "#166534", bg: "#dcfce7" },
-  fairway: { label: "FAIRWAY", color: "#15803d", bg: "#dcfce7" },
-  rough: { label: "ROUGH (-12%)", color: "#854d0e", bg: "#fef9c3" },
-  water_ob: { label: "WATER OB (+1)", color: "#0369a1", bg: "#e0f2fe" },
-  path_ob: { label: "PATH OB (+1)", color: "#9f1239", bg: "#ffe4e6" },
-  chains: { label: "CHAINS!", color: "#a16207", bg: "#fef08a" },
+  tee: { label: "TEE", color: WPA_SWATCHES.warmInk, bg: WPA_SWATCHES.cream },
+  fairway: { label: "FAIRWAY", color: WPA_SWATCHES.deepPine, bg: WPA_SWATCHES.cream },
+  rough: { label: "ROUGH (-12%)", color: WPA_SWATCHES.warmInk, bg: WPA_SWATCHES.ochre },
+  water_ob: { label: "WATER OB (+1)", color: WPA_SWATCHES.cream, bg: WPA_SWATCHES.slateBlue },
+  path_ob: { label: "PATH OB (+1)", color: WPA_SWATCHES.cream, bg: WPA_SWATCHES.burntOrange },
+  chains: { label: "CHAINS!", color: WPA_SWATCHES.warmInk, bg: WPA_SWATCHES.ochre },
 };
 
 function tracePoly(ctx: CanvasRenderingContext2D, pts: Point[]) {
@@ -109,6 +109,457 @@ function polyCentroid(pts: Point[]): Point {
     sy += p.y;
   }
   return { x: sx / Math.max(1, pts.length), y: sy / Math.max(1, pts.length) };
+}
+
+function pointInPoly(p: Point, poly: Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect =
+      yi > p.y !== yj > p.y && p.x < ((xj - xi) * (p.y - yi)) / (yj - yi + 0.00001) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+// Pre-rendered small tiled procedural matte paper grain offscreen canvas (composited at 5.5% multiply)
+function createPaperGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  const tile = document.createElement("canvas");
+  tile.width = 96;
+  tile.height = 96;
+  const tctx = tile.getContext("2d");
+  if (!tctx) return null;
+  const img = tctx.createImageData(96, 96);
+  const data = img.data;
+  let seed = 1938;
+  for (let i = 0; i < data.length; i += 4) {
+    seed = (seed * 16807) % 2147483647;
+    const v = 185 + (seed % 65);
+    data[i] = v;
+    data[i + 1] = Math.max(0, v - 4);
+    data[i + 2] = Math.max(0, v - 14);
+    data[i + 3] = 255;
+  }
+  tctx.putImageData(img, 0, 0);
+  return ctx.createPattern(tile, "repeat");
+}
+
+// Draw flat WPA parchment badge with crisp #2B2A24 border & solid offset shadow (no blur)
+function drawWpaTag(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  bgColor: string = WPA_SWATCHES.cream,
+  textColor: string = WPA_SWATCHES.warmInk,
+  font = "700 9px 'Barlow Condensed', 'Work Sans', ui-sans-serif, system-ui, sans-serif",
+) {
+  ctx.font = font;
+  const tw = ctx.measureText(text).width + 12;
+  const th = 15;
+  const rx = x - tw / 2;
+  const ry = y - th / 2;
+
+  // Solid bottom-right offset shadow
+  ctx.fillStyle = WPA_SWATCHES.deepPine;
+  ctx.beginPath();
+  ctx.roundRect(rx + 2, ry + 2, tw, th, 4);
+  ctx.fill();
+
+  // Flat parchment fill + crisp warm ink border
+  ctx.fillStyle = bgColor;
+  ctx.strokeStyle = WPA_SWATCHES.warmInk;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(rx, ry, tw, th, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = textColor;
+  ctx.textAlign = "center";
+  ctx.fillText(text, x, y + 3.2);
+}
+
+// Draw a stacked rounded-triangle pine silhouette (two-tone sunlit left / shadowed right)
+function drawWpaPine(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  sunlit: string,
+  shadow: string,
+  withShadow = true,
+) {
+  const traceStackedPine = (ox: number, oy: number) => {
+    const tiers = [
+      { ty: oy - r * 0.96, by: oy - r * 0.12, hw: r * 0.56 },
+      { ty: oy - r * 0.52, by: oy + r * 0.36, hw: r * 0.78 },
+      { ty: oy - r * 0.08, by: oy + r * 0.88, hw: r * 0.96 },
+    ];
+    ctx.beginPath();
+    for (const t of tiers) {
+      ctx.moveTo(ox, t.ty);
+      ctx.lineTo(ox + t.hw, t.by);
+      ctx.quadraticCurveTo(ox, t.by + r * 0.14, ox - t.hw, t.by);
+      ctx.closePath();
+    }
+  };
+
+  if (withShadow) {
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    traceStackedPine(x + r * 0.22, y + r * 0.24);
+    ctx.fillStyle = WPA_SWATCHES.deepPine;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Sunlit left base fill
+  traceStackedPine(x, y);
+  ctx.fillStyle = sunlit;
+  ctx.fill();
+
+  // Shadowed right half (hard flat split, no soft gradients)
+  ctx.save();
+  traceStackedPine(x, y);
+  ctx.clip();
+  ctx.fillStyle = shadow;
+  ctx.fillRect(x, y - r * 1.2, r * 1.3, r * 2.4);
+  ctx.restore();
+}
+
+// Draw a scalloped-oval deciduous tree (two-tone sunlit left / shadowed right)
+function drawWpaDeciduous(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  sunlit: string,
+  shadow: string,
+  seed: number,
+) {
+  const traceScalloped = (ox: number, oy: number) => {
+    const lobes = 6;
+    ctx.beginPath();
+    for (let i = 0; i < lobes; i += 1) {
+      const a = (i / lobes) * Math.PI * 2 + (seed % 3) * 0.25;
+      const lx = ox + Math.cos(a) * (r * 0.36);
+      const ly = oy + Math.sin(a) * (r * 0.32);
+      ctx.moveTo(lx + r * 0.62, ly);
+      ctx.ellipse(lx, ly, r * 0.62, r * 0.56, 0, 0, Math.PI * 2);
+    }
+  };
+
+  // Flat offset shadow at ~20% opacity
+  ctx.save();
+  ctx.globalAlpha = 0.2;
+  traceScalloped(x + r * 0.22, y + r * 0.25);
+  ctx.fillStyle = WPA_SWATCHES.deepPine;
+  ctx.fill();
+  ctx.restore();
+
+  // Sunlit left half
+  traceScalloped(x, y);
+  ctx.fillStyle = sunlit;
+  ctx.fill();
+
+  // Shadowed right half
+  ctx.save();
+  traceScalloped(x, y);
+  ctx.clip();
+  ctx.fillStyle = shadow;
+  ctx.fillRect(x + r * 0.04, y - r * 1.2, r * 1.3, r * 2.4);
+  ctx.restore();
+}
+
+// Pre-render static National Park silkscreen terrain layers once per hole/theme for 60fps
+function buildStaticTerrainCanvas(hole: HoleDefinition, theme: CourseMapTheme): HTMLCanvasElement {
+  const scale = 2;
+  const off = document.createElement("canvas");
+  off.width = Math.ceil(hole.width * scale);
+  off.height = Math.ceil(hole.height * scale);
+  const ctx = off.getContext("2d");
+  if (!ctx) return off;
+
+  ctx.scale(scale, scale);
+
+  // Layer 1: Base meadow/rough in warm flat green
+  ctx.fillStyle = theme.roughBase;
+  ctx.fillRect(0, 0, hole.width, hole.height);
+
+  // Layer 2: Stepping curved contour bands (sweeping bezier elevation ribbons, no strokes)
+  ctx.fillStyle = theme.contourBandA;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(hole.width, 0);
+  ctx.lineTo(hole.width, hole.height * 0.34);
+  ctx.bezierCurveTo(
+    hole.width * 0.68,
+    hole.height * 0.24,
+    hole.width * 0.32,
+    hole.height * 0.42,
+    0,
+    hole.height * 0.28,
+  );
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = theme.contourBandB;
+  ctx.beginPath();
+  ctx.moveTo(0, hole.height * 0.68);
+  ctx.bezierCurveTo(
+    hole.width * 0.35,
+    hole.height * 0.58,
+    hole.width * 0.66,
+    hole.height * 0.78,
+    hole.width,
+    hole.height * 0.64,
+  );
+  ctx.lineTo(hole.width, hole.height);
+  ctx.lineTo(0, hole.height);
+  ctx.closePath();
+  ctx.fill();
+
+  // Layer 2b: Playable high-contrast fairway bands (flat color contrast, no dark strokes)
+  for (const poly of hole.fairways) {
+    ctx.save();
+    tracePoly(ctx, poly);
+    ctx.fillStyle = theme.fairway;
+    ctx.fill();
+    ctx.clip();
+
+    // Sweeping silkscreen fairway contour stripes
+    ctx.fillStyle = theme.fairwayStripe;
+    if (theme.fairwayPattern === "diagonal") {
+      ctx.save();
+      ctx.translate(hole.width / 2, hole.height / 2);
+      ctx.rotate(-Math.PI / 6);
+      const span = Math.hypot(hole.width, hole.height);
+      for (let sy = -span; sy < span; sy += 34) {
+        ctx.fillRect(-span, sy, span * 2, 16);
+      }
+      ctx.restore();
+    } else if (theme.fairwayPattern === "tight") {
+      for (let sy = 0; sy < hole.height; sy += 22) {
+        ctx.fillRect(0, sy, hole.width, 10);
+      }
+    } else {
+      for (let sy = 0; sy < hole.height; sy += 30) {
+        ctx.fillRect(0, sy, hole.width, 14);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Layer 3: Winding water ribbons bordered by flat #D5C5A3 sand banks
+  for (const poly of hole.waterOb) {
+    tracePoly(ctx, poly);
+    ctx.strokeStyle = theme.waterBank;
+    ctx.lineWidth = 8;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+    ctx.fillStyle = theme.waterFill;
+    ctx.fill();
+  }
+
+  // Layer 3b: Walking paths in Ochre bordered by flat #D5C5A3 banks
+  for (const poly of hole.pathOb) {
+    tracePoly(ctx, poly);
+    ctx.strokeStyle = theme.pathBank;
+    ctx.lineWidth = 7;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+
+    ctx.save();
+    tracePoly(ctx, poly);
+    ctx.fillStyle = theme.pathFill;
+    ctx.fill();
+    ctx.clip();
+    ctx.fillStyle = theme.pathStripe;
+    for (let d = -hole.height; d < hole.width + hole.height; d += 18) {
+      ctx.beginPath();
+      ctx.moveTo(d, 0);
+      ctx.lineTo(d + 7, 0);
+      ctx.lineTo(d + 7 - hole.height * 0.3, hole.height);
+      ctx.lineTo(d - hole.height * 0.3, hole.height);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Layer 4: Mid-ground props (faceted two-tone boulders & a National Park timber cabin in the rough margin)
+  const isClearMarginSpot = (pt: Point, minDist: number) => {
+    if (Math.hypot(pt.x - hole.tee.x, pt.y - hole.tee.y) < minDist + 24) return false;
+    if (Math.hypot(pt.x - hole.basket.x, pt.y - hole.basket.y) < minDist + 32) return false;
+    for (const poly of hole.fairways) {
+      if (pointInPoly(pt, poly)) return false;
+    }
+    for (const poly of hole.waterOb) {
+      if (pointInPoly(pt, poly)) return false;
+    }
+    for (const poly of hole.pathOb) {
+      if (pointInPoly(pt, poly)) return false;
+    }
+    for (const t of hole.trees) {
+      if (Math.hypot(pt.x - t.x, pt.y - t.y) < t.canopyRadius + minDist) return false;
+    }
+    return true;
+  };
+
+  // Faceted two-tone boulders
+  const boulderCandidates: Point[] = [
+    { x: 34, y: hole.height * 0.24 },
+    { x: hole.width - 36, y: hole.height * 0.3 },
+    { x: 38, y: hole.height * 0.72 },
+    { x: hole.width - 34, y: hole.height * 0.68 },
+    { x: hole.width * 0.18, y: hole.height * 0.5 },
+    { x: hole.width * 0.84, y: hole.height * 0.48 },
+  ];
+  for (let i = 0; i < boulderCandidates.length; i += 1) {
+    const bp = boulderCandidates[i];
+    if (!isClearMarginSpot(bp, 14)) continue;
+    const br = 8 + (i % 3) * 3;
+    // Flat offset shadow
+    ctx.save();
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = WPA_SWATCHES.deepPine;
+    ctx.beginPath();
+    ctx.moveTo(bp.x - br + 3, bp.y + 3);
+    ctx.lineTo(bp.x - br * 0.3 + 3, bp.y - br * 0.75 + 3);
+    ctx.lineTo(bp.x + br * 0.7 + 3, bp.y - br * 0.45 + 3);
+    ctx.lineTo(bp.x + br + 3, bp.y + br * 0.35 + 3);
+    ctx.lineTo(bp.x + 3, bp.y + br * 0.7 + 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Sunlit left facet
+    ctx.fillStyle = theme.boulderLight;
+    ctx.beginPath();
+    ctx.moveTo(bp.x - br, bp.y + 1);
+    ctx.lineTo(bp.x - br * 0.3, bp.y - br * 0.75);
+    ctx.lineTo(bp.x + br * 0.15, bp.y + br * 0.65);
+    ctx.closePath();
+    ctx.fill();
+
+    // Shadowed right facet
+    ctx.fillStyle = theme.boulderDark;
+    ctx.beginPath();
+    ctx.moveTo(bp.x - br * 0.3, bp.y - br * 0.75);
+    ctx.lineTo(bp.x + br * 0.75, bp.y - br * 0.4);
+    ctx.lineTo(bp.x + br, bp.y + br * 0.35);
+    ctx.lineTo(bp.x + br * 0.15, bp.y + br * 0.65);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Park shelter / timber cabin in clear rough corner (foreground prop with crisp #2B2A24 linework)
+  const cabinCandidates: Point[] = [
+    { x: hole.width - 36, y: hole.height - 42 },
+    { x: 36, y: hole.height - 42 },
+    { x: hole.width - 36, y: 42 },
+    { x: 36, y: 42 },
+  ];
+  for (const cp of cabinCandidates) {
+    if (!isClearMarginSpot(cp, 18)) continue;
+    // Flat offset shadow
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = WPA_SWATCHES.deepPine;
+    ctx.fillRect(cp.x - 11 + 3, cp.y - 7 + 3, 22, 16);
+    ctx.restore();
+
+    // Cabin roof (two-tone terracotta gable)
+    ctx.fillStyle = theme.cabinRoof;
+    ctx.fillRect(cp.x - 12, cp.y - 8, 12, 16);
+    ctx.fillStyle = WPA_SWATCHES.burntOrange;
+    ctx.fillRect(cp.x, cp.y - 8, 12, 16);
+
+    // Ridge line & crisp warm ink outline
+    ctx.strokeStyle = WPA_SWATCHES.warmInk;
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(cp.x - 12, cp.y - 8, 24, 16);
+    ctx.beginPath();
+    ctx.moveTo(cp.x, cp.y - 8);
+    ctx.lineTo(cp.x, cp.y + 8);
+    ctx.stroke();
+    break;
+  }
+
+  // Layer 6: Outer Vignette Frame — dense dark-pine silhouettes framing outer course edges
+  for (let vx = 10; vx <= hole.width - 10; vx += 22) {
+    const topR = 9 + ((vx * 7) % 5);
+    const botR = 9 + ((vx * 11) % 5);
+    drawWpaPine(ctx, vx, 3, topR, theme.vignettePine, theme.vignettePine, false);
+    drawWpaPine(ctx, vx, hole.height - 2, botR, theme.vignettePine, theme.vignettePine, false);
+  }
+  for (let vy = 16; vy <= hole.height - 16; vy += 24) {
+    const leftR = 9 + ((vy * 13) % 5);
+    const rightR = 9 + ((vy * 5) % 5);
+    drawWpaPine(ctx, 2, vy, leftR, theme.vignettePine, theme.vignettePine, false);
+    drawWpaPine(ctx, hole.width - 2, vy, rightR, theme.vignettePine, theme.vignettePine, false);
+  }
+
+  return off;
+}
+
+// Draw outer WPA National Park double-line poster frame with notched/bracketed corners
+function drawWpaPosterFrame(ctx: CanvasRenderingContext2D, w: number, h: number) {
+  const m = 6;
+  const notch = 12;
+
+  ctx.save();
+  // Cream outer margin frame
+  ctx.strokeStyle = WPA_SWATCHES.cream;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, w - 4, h - 4);
+
+  // Inner dark warm-ink line with notched mid-century corners
+  ctx.strokeStyle = WPA_SWATCHES.warmInk;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(m + notch, m);
+  ctx.lineTo(w - m - notch, m);
+  ctx.lineTo(w - m, m + notch);
+  ctx.lineTo(w - m, h - m - notch);
+  ctx.lineTo(w - m - notch, h - m);
+  ctx.lineTo(m + notch, h - m);
+  ctx.lineTo(m, h - m - notch);
+  ctx.lineTo(m, m + notch);
+  ctx.closePath();
+  ctx.stroke();
+
+  // Corner bracket ticks
+  const b = 10;
+  ctx.strokeStyle = WPA_SWATCHES.cream;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  // Top-left
+  ctx.moveTo(m + 2, m + notch + b);
+  ctx.lineTo(m + 2, m + notch);
+  ctx.lineTo(m + notch, m + 2);
+  ctx.lineTo(m + notch + b, m + 2);
+  // Top-right
+  ctx.moveTo(w - m - notch - b, m + 2);
+  ctx.lineTo(w - m - notch, m + 2);
+  ctx.lineTo(w - m - 2, m + notch);
+  ctx.lineTo(w - m - 2, m + notch + b);
+  // Bottom-right
+  ctx.moveTo(w - m - 2, h - m - notch - b);
+  ctx.lineTo(w - m - 2, h - m - notch);
+  ctx.lineTo(w - m - notch, h - m - 2);
+  ctx.lineTo(w - m - notch - b, h - m - 2);
+  // Bottom-left
+  ctx.moveTo(m + notch + b, h - m - 2);
+  ctx.lineTo(m + notch, h - m - 2);
+  ctx.lineTo(m + 2, h - m - notch);
+  ctx.lineTo(m + 2, h - m - notch - b);
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function HoleMap({
@@ -421,6 +872,11 @@ export function HoleMap({
     canvas.width = Math.floor(size.w * dpr);
     canvas.height = Math.floor(size.h * dpr);
 
+    // Offscreen-cached static terrain & tiled matte paper grain (pre-rendered once per hole/theme/resize for 60fps)
+    const theme = getCourseMapTheme(courseId);
+    const staticTerrainCanvas = buildStaticTerrainCanvas(hole, theme);
+    const paperGrainPattern = createPaperGrainPattern(ctx);
+
     const render = (now: number) => {
       const cam = cameraRef.current;
       const cyScreen = safeCenterY(size.h);
@@ -510,16 +966,15 @@ export function HoleMap({
         shakeRef.current.mag = 0;
       }
 
-      const theme = getCourseMapTheme(courseId);
       // Purely decorative background ambience: disabled whenever reduced-motion or in-app ambience is off
       const animateAmbience = !reducedMotion && ambienceEnabled;
       const ambTime = animateAmbience ? now * 0.001 : 0;
-      const grassAlphaScale = Math.max(0.38, Math.min(1, (cam.zoom - 0.35) / 0.7));
+      const dashCrawl = reducedMotion ? 0 : -(now * 0.022);
 
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Edge-to-edge course backdrop
+      // Edge-to-edge Deep Pine silkscreen backdrop
       ctx.fillStyle = theme.backdrop;
       ctx.fillRect(0, 0, size.w, size.h);
 
@@ -528,108 +983,44 @@ export function HoleMap({
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-cam.cx, -cam.cy);
 
-      // Course grounds (rough)
-      ctx.fillStyle = theme.rough;
-      ctx.fillRect(0, 0, hole.width, hole.height);
+      // 1-4. Blit pre-rendered static terrain offscreen cache (meadow, contours, fairways, sand-banked water/paths, boulders, cabin, outer pine vignette)
+      ctx.drawImage(staticTerrainCanvas, 0, 0, hole.width, hole.height);
 
-      // Subtle rough grid
-      ctx.strokeStyle = theme.roughGrid;
-      ctx.lineWidth = 1;
-      for (let gx = 0; gx <= hole.width; gx += 40) {
-        ctx.beginPath();
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, hole.height);
-        ctx.stroke();
-      }
-      for (let gy = 0; gy <= hole.height; gy += 40) {
-        ctx.beginPath();
-        ctx.moveTo(0, gy);
-        ctx.lineTo(hole.width, gy);
-        ctx.stroke();
-      }
-
-      // Deterministic rough texture flecks (sand, fallen leaves, wildflowers, granite)
-      if (theme.roughDotColor) {
-        ctx.fillStyle = theme.roughDotColor;
-        for (let ry = 18; ry < hole.height - 10; ry += 34) {
-          for (let rx = 18; rx < hole.width - 10; rx += 38) {
-            const jx = ((rx * 17 + ry * 31) % 19) - 9;
-            const jy = ((rx * 29 + ry * 13) % 17) - 8;
-            const dotR = ((rx + ry) % 3) === 0 ? 2.1 : 1.35;
-            ctx.beginPath();
-            ctx.arc(rx + jx, ry + jy, dotR, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-      }
-
-      // Ambient rough grass tufts (constant calm sway, independent of hole wind)
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.14 * grassAlphaScale).toFixed(3)})`;
-      ctx.lineWidth = 1.2;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      for (let ry = 14; ry < hole.height - 8; ry += 32) {
-        for (let rx = 14; rx < hole.width - 8; rx += 34) {
-          const jx = ((rx * 23 + ry * 11) % 17) - 8;
-          const jy = ((rx * 13 + ry * 29) % 15) - 7;
-          const bx = rx + jx;
-          const by = ry + jy;
-          const seed = bx * 0.043 + by * 0.037;
-          const sway = animateAmbience
-            ? Math.sin(ambTime * 1.25 + seed) * 2.1 + Math.sin(ambTime * 0.65 + seed * 1.6) * 0.6
-            : 0;
-          // Two-blade tuft anchored at (bx, by)
-          ctx.moveTo(bx - 1.5, by);
-          ctx.quadraticCurveTo(bx - 2 + sway * 0.5, by - 3.2, bx - 2.6 + sway, by - 5.6);
-          ctx.moveTo(bx + 1.5, by);
-          ctx.quadraticCurveTo(bx + 2 + sway * 0.5, by - 2.8, bx + 2.4 + sway * 0.9, by - 5.1);
-        }
-      }
-      ctx.stroke();
-      ctx.restore();
-
-      // 1. Water OB (seamlessly looping themed water animation, zero jump/reset)
+      // Animated seamless silkscreen water highlights & parchment OB badges
       for (const poly of hole.waterOb) {
         const c = polyCentroid(poly);
         ctx.save();
         tracePoly(ctx, poly);
-        ctx.fillStyle = theme.waterFill;
-        ctx.fill();
         ctx.clip();
-        ctx.strokeStyle = theme.waterAccent;
+        ctx.strokeStyle = theme.waterHighlight;
 
         if (theme.waterPattern === "ripples") {
-          // Exact 22px radial period with smooth center fade-in so rings expand endlessly
           const ringStep = 22;
           const ringOffset = animateAmbience ? (ambTime * 8) % ringStep : 0;
           ctx.lineWidth = 1.6;
           for (let r = ringOffset; r <= 210; r += ringStep) {
             if (r < 2) continue;
-            const fadeIn = Math.min(1, r / ringStep);
-            ctx.globalAlpha = fadeIn;
+            ctx.globalAlpha = Math.min(0.85, r / ringStep);
             ctx.beginPath();
             ctx.ellipse(c.x, c.y, r, r * 0.65, 0, 0, Math.PI * 2);
             ctx.stroke();
           }
           ctx.globalAlpha = 1;
         } else if (theme.waterPattern === "current") {
-          // Continuous trigonometric traveling wave — no modulo wrap at all
           ctx.lineWidth = 1.8;
           for (let wy = 8; wy < hole.height; wy += 16) {
             ctx.beginPath();
             for (let wx = -16; wx <= hole.width + 16; wx += 14) {
-              const offset = Math.sin(wx * 0.052 - ambTime * 1.65 + wy * 0.07) * 3.1;
+              const offset = Math.sin(wx * 0.052 - ambTime * 1.65 + wy * 0.07) * 3.0;
               if (wx === -16) ctx.moveTo(wx, wy + offset);
               else ctx.lineTo(wx, wy + offset);
             }
             ctx.stroke();
           }
         } else if (theme.waterPattern === "waves") {
-          // Exact 32px horizontal tile period so whitecap arcs glide seamlessly
           const waveStep = 32;
           const waveShift = animateAmbience ? (ambTime * 11) % waveStep : 0;
-          ctx.lineWidth = 2.1;
+          ctx.lineWidth = 2;
           for (let wy = 10; wy < hole.height; wy += 20) {
             const rowStagger = (wy % 40) * 0.4;
             const bobY = animateAmbience ? Math.sin(ambTime * 1.5 + wy * 0.12) * 1.1 : 0;
@@ -641,24 +1032,16 @@ export function HoleMap({
             }
           }
         } else if (theme.waterPattern === "glacial") {
-          // Exact 26px period + gentle breathing shimmer
           const glacialStep = 26;
           const glacialShift = animateAmbience ? (ambTime * 5.5) % glacialStep : 0;
-          ctx.lineWidth = 1.6;
-          ctx.globalAlpha = animateAmbience ? 0.84 + 0.16 * Math.sin(ambTime * 1.1) : 1;
+          ctx.lineWidth = 1.5;
           for (let d = -hole.height - glacialStep; d < hole.width + hole.height + glacialStep; d += glacialStep) {
             ctx.beginPath();
             ctx.moveTo(d + glacialShift, 0);
             ctx.lineTo(d + glacialShift + hole.height * 0.55, hole.height);
             ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(d + 13 - glacialShift, 0);
-            ctx.lineTo(d + 13 - glacialShift - hole.height * 0.45, hole.height);
-            ctx.stroke();
           }
-          ctx.globalAlpha = 1;
         } else if (theme.waterPattern === "shimmer") {
-          // Exact 30px period horizontal shimmer dashes
           const shimmerStep = 30;
           const shimmerShift = animateAmbience ? (ambTime * 9.5) % shimmerStep : 0;
           ctx.lineWidth = 2;
@@ -673,10 +1056,9 @@ export function HoleMap({
             }
           }
         } else {
-          // Classic Pinecrest diagonal water sheen — exact 18px period for seamless loop
           const diagStep = 18;
           const diagShift = animateAmbience ? (ambTime * 8.5) % diagStep : 0;
-          ctx.lineWidth = 2;
+          ctx.lineWidth = 1.8;
           for (let d = -hole.height - diagStep; d < hole.width + hole.height + diagStep; d += diagStep) {
             ctx.beginPath();
             ctx.moveTo(d + diagShift, 0);
@@ -686,124 +1068,69 @@ export function HoleMap({
         }
         ctx.restore();
 
-        tracePoly(ctx, poly);
-        ctx.strokeStyle = theme.waterBorder;
-        ctx.lineWidth = theme.waterPattern === "waves" ? 3 : 2.5;
-        ctx.setLineDash(theme.waterPattern === "waves" ? [8, 4] : [6, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        ctx.fillStyle = theme.waterLabelColor;
-        ctx.font = "700 10px ui-sans-serif, system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(theme.waterLabel, c.x, c.y + 3);
+        drawWpaTag(ctx, theme.waterLabel, c.x, c.y, WPA_SWATCHES.cream, WPA_SWATCHES.warmInk);
       }
 
-      // 2. Fairways (themed turf color, mowing stripes, and calm living grass wisps)
-      for (const poly of hole.fairways) {
-        ctx.save();
-        tracePoly(ctx, poly);
-        ctx.fillStyle = theme.fairway;
-        ctx.fill();
-        ctx.clip();
-        ctx.fillStyle = theme.fairwayStripe;
-        if (theme.fairwayPattern === "diagonal") {
-          ctx.save();
-          ctx.translate(hole.width / 2, hole.height / 2);
-          ctx.rotate(-Math.PI / 6);
-          const diagSpan = Math.hypot(hole.width, hole.height);
-          for (let sy = -diagSpan; sy < diagSpan; sy += 32) {
-            ctx.fillRect(-diagSpan, sy, diagSpan * 2, 16);
-          }
-          ctx.restore();
-        } else if (theme.fairwayPattern === "tight") {
-          for (let sy = 0; sy < hole.height; sy += 20) {
-            ctx.fillRect(0, sy, hole.width, 9);
-          }
-        } else {
-          for (let sy = 0; sy < hole.height; sy += 28) {
-            ctx.fillRect(0, sy, hole.width, 14);
-          }
-        }
-
-        // Subtle ambient fairway grass wisps (calm, low-contrast, strictly background)
-        ctx.strokeStyle = `rgba(255, 255, 255, ${(0.22 * grassAlphaScale).toFixed(3)})`;
-        ctx.lineWidth = 1.05;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        for (let fy = 16; fy < hole.height - 8; fy += 28) {
-          for (let fx = 16; fx < hole.width - 8; fx += 30) {
-            const jx = ((fx * 19 + fy * 7) % 13) - 6;
-            const jy = ((fx * 11 + fy * 23) % 13) - 6;
-            const gx = fx + jx;
-            const gy = fy + jy;
-            const seed = gx * 0.047 + gy * 0.039;
-            const sway = animateAmbience ? Math.sin(ambTime * 1.35 + seed) * 1.75 : 0;
-            ctx.moveTo(gx, gy);
-            ctx.quadraticCurveTo(gx + sway * 0.5, gy - 2.2, gx + sway, gy - 4.2);
-          }
-        }
-        ctx.stroke();
-        ctx.restore();
-
-        tracePoly(ctx, poly);
-        ctx.strokeStyle = theme.fairwayBorder;
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
-      // 3. Path OB
+      // Path OB parchment badges
       for (const poly of hole.pathOb) {
+        const c = polyCentroid(poly);
+        drawWpaTag(ctx, "PATH · OB", c.x, c.y, WPA_SWATCHES.cream, WPA_SWATCHES.burntOrange);
+      }
+
+      // 5. Mid-ground Trees (stacked rounded-triangle pines & scalloped-oval deciduous trees,
+      //    two-tone sunlit left / shadowed right, flat ~20% offset shadows, slow low-amplitude sine-wave sway)
+      for (const tree of hole.trees) {
+        const treeSeed = tree.x * 0.071 + tree.y * 0.053;
+        const swayX = animateAmbience ? Math.sin(ambTime * 0.95 + treeSeed) * 1.5 : 0;
+        const swayRot = animateAmbience ? Math.sin(ambTime * 0.8 + treeSeed * 1.2) * 0.035 : 0;
+
         ctx.save();
-        tracePoly(ctx, poly);
-        ctx.fillStyle = theme.pathFill;
-        ctx.fill();
-        ctx.clip();
-        ctx.strokeStyle = theme.pathHatch;
-        ctx.lineWidth = 1.5;
-        for (let d = -hole.height; d < hole.width + hole.height; d += 12) {
-          ctx.beginPath();
-          ctx.moveTo(d, 0);
-          ctx.lineTo(d - hole.height * 0.4, hole.height);
-          ctx.stroke();
+        ctx.translate(tree.x + swayX, tree.y);
+        ctx.rotate(swayRot);
+
+        if (tree.kind === "pine") {
+          drawWpaPine(ctx, 0, 0, tree.canopyRadius, theme.pineSunlit, theme.pineShadow, true);
+        } else {
+          drawWpaDeciduous(
+            ctx,
+            0,
+            0,
+            tree.canopyRadius,
+            theme.oakSunlit,
+            theme.oakShadow,
+            Math.round(tree.x + tree.y),
+          );
         }
         ctx.restore();
 
-        tracePoly(ctx, poly);
-        ctx.strokeStyle = theme.pathBorder;
-        ctx.lineWidth = 2;
-        ctx.setLineDash([4, 4]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        const c = polyCentroid(poly);
-        ctx.save();
-        ctx.translate(c.x, c.y);
-        ctx.fillStyle = theme.pathLabelColor;
-        ctx.font = "700 9px ui-sans-serif, system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("PATH OB", 0, 3);
-        ctx.restore();
+        // Subtle anchored trunk dot
+        ctx.beginPath();
+        ctx.arc(tree.x, tree.y, tree.trunkRadius * 0.6, 0, Math.PI * 2);
+        ctx.fillStyle = theme.trunkFill;
+        ctx.fill();
       }
 
-      ctx.strokeStyle = theme.borderFrame;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(2, 2, hole.width - 4, hole.height - 4);
+      // 6. Interactive Layer (Highest contrast, crisp 1.5px-2.5px #2B2A24 linework)
+      // 6a. Terracotta Tee Pad with flat offset shadow
+      ctx.fillStyle = WPA_SWATCHES.deepPine;
+      ctx.beginPath();
+      ctx.roundRect(hole.tee.x - 14 + 2, hole.tee.y - 7 + 2, 28, 14, 3);
+      ctx.fill();
 
-      // 4. Tee Pad
-      ctx.fillStyle = theme.teeFill;
-      ctx.strokeStyle = theme.teeBorder;
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = WPA_SWATCHES.terracotta;
+      ctx.strokeStyle = WPA_SWATCHES.warmInk;
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.roundRect(hole.tee.x - 14, hole.tee.y - 7, 28, 14, 3);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = theme.teeText;
-      ctx.font = "700 8px ui-sans-serif, system-ui, sans-serif";
+
+      ctx.fillStyle = WPA_SWATCHES.cream;
+      ctx.font = "700 8px 'Barlow Condensed', 'Work Sans', ui-sans-serif, system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.fillText("TEE", hole.tee.x, hole.tee.y + 3);
 
-      // 5. Previous shot history trails
+      // 6b. Previous shot history trails (parchment dashed)
       for (const trail of shotHistory) {
         if (trail.length < 2) continue;
         ctx.beginPath();
@@ -811,254 +1138,97 @@ export function HoleMap({
         for (let i = 1; i < trail.length; i += 1) {
           ctx.lineTo(trail[i].x, trail[i].y);
         }
-        ctx.strokeStyle = "rgba(255,255,255,0.35)";
-        ctx.lineWidth = 1.8;
-        ctx.setLineDash([3, 4]);
+        ctx.strokeStyle = "rgba(244, 239, 225, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
-      // 6. OB penalty markers
+      // 6c. OB penalty markers (terracotta diamond with crisp #2B2A24 stroke)
       for (const ob of obMarkers) {
         ctx.save();
         ctx.translate(ob.x, ob.y);
         ctx.rotate(Math.PI / 4);
-        ctx.fillStyle = "#e11d48";
-        ctx.strokeStyle = "#ffffff";
+        ctx.fillStyle = WPA_SWATCHES.deepPine;
+        ctx.fillRect(-7 + 2, -7 + 2, 14, 14);
+        ctx.fillStyle = WPA_SWATCHES.burntOrange;
+        ctx.strokeStyle = WPA_SWATCHES.warmInk;
         ctx.lineWidth = 2;
         ctx.fillRect(-7, -7, 14, 14);
         ctx.strokeRect(-7, -7, 14, 14);
         ctx.restore();
 
-        ctx.fillStyle = "#ffffff";
-        ctx.font = "800 8px ui-sans-serif, system-ui, sans-serif";
+        ctx.fillStyle = WPA_SWATCHES.cream;
+        ctx.font = "800 8px 'Work Sans', ui-sans-serif, system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText("OB", ob.x, ob.y + 3);
       }
 
-      // 7. Basket & putting ring
-      const pulse = reducedMotion ? 0 : Math.sin(now * 0.006) * 2.5;
+      // 6d. Crisp Basket with flat drop shadow & subtle 1.5px silkscreen misregistration accent
       ctx.beginPath();
       ctx.arc(hole.basket.x, hole.basket.y, 33, 0, Math.PI * 2);
       ctx.strokeStyle = preview?.isPuttLine
-        ? "rgba(250, 204, 21, 0.85)"
-        : "rgba(255, 255, 255, 0.35)";
-      ctx.lineWidth = preview?.isPuttLine ? 2.2 : 1.2;
-      ctx.setLineDash([5, 5]);
+        ? WPA_SWATCHES.ochre
+        : "rgba(244, 239, 225, 0.52)";
+      ctx.lineWidth = preview?.isPuttLine ? 2.4 : 1.4;
+      ctx.setLineDash([6, 5]);
       ctx.stroke();
       ctx.setLineDash([]);
 
-      if (preview?.isPuttLine) {
-        ctx.beginPath();
-        ctx.arc(hole.basket.x, hole.basket.y, 16 + pulse, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(250, 204, 21, 0.28)";
-        ctx.fill();
-      }
+      // Flat offset drop shadow
+      ctx.beginPath();
+      ctx.arc(hole.basket.x + 2.5, hole.basket.y + 2.5, 9.5, 0, Math.PI * 2);
+      ctx.fillStyle = WPA_SWATCHES.deepPine;
+      ctx.fill();
 
+      // Subtle 1.5px vintage screen-print highlight misregistration
+      ctx.beginPath();
+      ctx.arc(hole.basket.x - 1.5, hole.basket.y - 1.5, 8.5, 0, Math.PI * 2);
+      ctx.fillStyle = WPA_SWATCHES.ochre;
+      ctx.fill();
+
+      // Foreground crisp basket
       ctx.beginPath();
       ctx.arc(hole.basket.x, hole.basket.y, 9, 0, Math.PI * 2);
-      ctx.fillStyle = "#f59e0b";
+      ctx.fillStyle = WPA_SWATCHES.terracotta;
       ctx.fill();
-      ctx.strokeStyle = "#78350f";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = WPA_SWATCHES.warmInk;
+      ctx.lineWidth = 2.2;
       ctx.stroke();
 
       ctx.beginPath();
-      ctx.arc(hole.basket.x, hole.basket.y, 4, 0, Math.PI * 2);
-      ctx.fillStyle = "#fef9c3";
+      ctx.arc(hole.basket.x, hole.basket.y, 3.8, 0, Math.PI * 2);
+      ctx.fillStyle = WPA_SWATCHES.cream;
       ctx.fill();
 
-      ctx.fillStyle = "#fef08a";
-      ctx.font = "800 9px ui-sans-serif, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("PIN", hole.basket.x, hole.basket.y - 13);
+      drawWpaTag(ctx, "PIN", hole.basket.x, hole.basket.y - 19, WPA_SWATCHES.cream, WPA_SWATCHES.warmInk);
 
-      // 8. Trees (course-themed silhouettes & canopies with calm constant ambient sway; trunks anchored)
-      for (const tree of hole.trees) {
-        const useAlt = (Math.round(tree.x + tree.y) % 2) === 0;
-        const treeSeed = tree.x * 0.071 + tree.y * 0.053;
-        const swayX = animateAmbience
-          ? Math.sin(ambTime * 1.1 + treeSeed) * 2.2 + Math.sin(ambTime * 0.62 + treeSeed * 1.7) * 0.75
-          : 0;
-        const swayY = animateAmbience ? Math.cos(ambTime * 0.85 + treeSeed * 1.3) * 1.2 : 0;
-        const swayRot = animateAmbience ? Math.sin(ambTime * 0.95 + treeSeed * 0.8) * 0.055 : 0;
-        const swayScale = animateAmbience ? 1 + Math.sin(ambTime * 1.3 + treeSeed * 2.1) * 0.022 : 1;
-
-        ctx.beginPath();
-        ctx.arc(tree.x + 4 + swayX * 0.65, tree.y + 5 + swayY * 0.65, tree.canopyRadius * swayScale, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(0, 0, 0, 0.24)";
-        ctx.fill();
-
-        ctx.save();
-        ctx.translate(tree.x + swayX, tree.y + swayY);
-        ctx.rotate(swayRot);
-        ctx.scale(swayScale, swayScale);
-        ctx.translate(-tree.x, -tree.y);
-
-        if (tree.kind === "pine") {
-          const spikes =
-            theme.treeStyle === "alpine"
-              ? 12
-              : theme.treeStyle === "coastal"
-                ? 7
-                : theme.treeStyle === "woodland"
-                  ? 10
-                  : 9;
-          const innerRatio =
-            theme.treeStyle === "alpine"
-              ? 0.56
-              : theme.treeStyle === "coastal"
-                ? 0.72
-                : 0.68;
-          ctx.beginPath();
-          for (let i = 0; i < spikes * 2; i += 1) {
-            const baseR = i % 2 === 0 ? tree.canopyRadius : tree.canopyRadius * innerRatio;
-            // Coastal trees lean subtly with the ocean wind
-            const a = (i / (spikes * 2)) * Math.PI * 2;
-            const leanX = theme.treeStyle === "coastal" ? Math.cos(a) * 1.12 : Math.cos(a);
-            const leanY = theme.treeStyle === "coastal" ? Math.sin(a) * 0.88 : Math.sin(a);
-            const px = tree.x + leanX * baseR;
-            const py = tree.y + leanY * baseR;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-          }
-          ctx.closePath();
-          ctx.fillStyle = theme.pineFill;
-          ctx.fill();
-          ctx.strokeStyle = theme.pineStroke;
-          ctx.lineWidth = theme.treeStyle === "alpine" ? 1.5 : 1.25;
-          ctx.stroke();
-
-          // Inner layered boughs for woodland, alpine, and coastal conifers
-          if (
-            theme.treeStyle === "alpine" ||
-            theme.treeStyle === "woodland" ||
-            theme.treeStyle === "coastal"
-          ) {
-            ctx.beginPath();
-            for (let i = 0; i < spikes * 2; i += 1) {
-              const r =
-                i % 2 === 0
-                  ? tree.canopyRadius * 0.58
-                  : tree.canopyRadius * 0.36;
-              const a = (i / (spikes * 2)) * Math.PI * 2 + Math.PI / spikes;
-              const px = tree.x + Math.cos(a) * r;
-              const py = tree.y + Math.sin(a) * r;
-              if (i === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-            }
-            ctx.closePath();
-            ctx.fillStyle = theme.pineInner;
-            ctx.globalAlpha = theme.treeStyle === "alpine" ? 0.55 : 0.7;
-            ctx.fill();
-            ctx.globalAlpha = 1;
-          }
-        } else {
-          // Broadleaf / oak / coastal-scrub / alpine-krummholz canopy
-          const fill = useAlt ? theme.oakAltFill : theme.oakFill;
-          const stroke = useAlt ? theme.oakAltStroke : theme.oakStroke;
-
-          if (theme.treeStyle === "parkland" || theme.treeStyle === "woodland") {
-            // Scalloped multi-lobe leafy canopy
-            const lobes = theme.treeStyle === "parkland" ? 6 : 5;
-            ctx.beginPath();
-            for (let i = 0; i < lobes; i += 1) {
-              const a = (i / lobes) * Math.PI * 2 + (tree.x % 3) * 0.3;
-              const lx = tree.x + Math.cos(a) * (tree.canopyRadius * 0.42);
-              const ly = tree.y + Math.sin(a) * (tree.canopyRadius * 0.42);
-              ctx.moveTo(lx + tree.canopyRadius * 0.62, ly);
-              ctx.arc(lx, ly, tree.canopyRadius * 0.62, 0, Math.PI * 2);
-            }
-            ctx.fillStyle = fill;
-            ctx.fill();
-            ctx.beginPath();
-            ctx.arc(tree.x, tree.y, tree.canopyRadius * 0.92, 0, Math.PI * 2);
-            ctx.strokeStyle = stroke;
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
-          } else if (theme.treeStyle === "alpine") {
-            // Craggy polygonal granite-and-krummholz canopy
-            const sides = 7;
-            ctx.beginPath();
-            for (let i = 0; i < sides; i += 1) {
-              const a = (i / sides) * Math.PI * 2 + 0.25;
-              const jitter = i % 2 === 0 ? 1 : 0.82;
-              const px = tree.x + Math.cos(a) * tree.canopyRadius * jitter;
-              const py = tree.y + Math.sin(a) * tree.canopyRadius * jitter;
-              if (i === 0) ctx.moveTo(px, py);
-              else ctx.lineTo(px, py);
-            }
-            ctx.closePath();
-            ctx.fillStyle = fill;
-            ctx.fill();
-            ctx.strokeStyle = stroke;
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          } else if (theme.treeStyle === "coastal") {
-            // Windswept oval coastal canopy
-            ctx.beginPath();
-            ctx.ellipse(
-              tree.x + 1.5,
-              tree.y,
-              tree.canopyRadius * 1.08,
-              tree.canopyRadius * 0.84,
-              -0.25,
-              0,
-              Math.PI * 2,
-            );
-            ctx.fillStyle = fill;
-            ctx.fill();
-            ctx.strokeStyle = stroke;
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
-          } else {
-            ctx.beginPath();
-            ctx.arc(tree.x, tree.y, tree.canopyRadius, 0, Math.PI * 2);
-            ctx.fillStyle = fill;
-            ctx.fill();
-            ctx.strokeStyle = stroke;
-            ctx.lineWidth = 1.3;
-            ctx.stroke();
-          }
-        }
-        ctx.restore();
-
-        ctx.beginPath();
-        ctx.arc(tree.x, tree.y, tree.trunkRadius * 0.72, 0, Math.PI * 2);
-        ctx.fillStyle = theme.trunkFill;
-        ctx.fill();
-        ctx.strokeStyle = theme.trunkStroke;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-
-      // 9. Live Shot Preview
+      // 6e. Live Shot Preview (cream/gold dashed flight path with animated lineDashOffset crawling)
       if (preview && !anim.active) {
         const isObPreview =
           preview.expectedSurface === "water_ob" || preview.expectedSurface === "path_ob";
-        const envColor = preview.isPuttLine
-          ? "rgba(250, 204, 21, 0.28)"
+        const envFill = preview.isPuttLine
+          ? "rgba(216, 162, 74, 0.28)"
           : isObPreview
-            ? "rgba(244, 63, 94, 0.28)"
-            : preview.expectedSurface === "rough"
-              ? "rgba(250, 204, 21, 0.22)"
-              : "rgba(255, 255, 255, 0.24)";
+            ? "rgba(178, 76, 43, 0.28)"
+            : "rgba(244, 239, 225, 0.24)";
         const envStroke = preview.isPuttLine
-          ? "#facc15"
+          ? WPA_SWATCHES.ochre
           : isObPreview
-            ? "#fb7185"
-            : "#ffffff";
+            ? WPA_SWATCHES.burntOrange
+            : WPA_SWATCHES.cream;
 
         ctx.save();
         ctx.translate(preview.expectedLanding.x, preview.expectedLanding.y);
         ctx.rotate(preview.spreadAngleRad);
         ctx.beginPath();
         ctx.ellipse(0, 0, preview.spreadAlongFt, preview.spreadCrossFt, 0, 0, Math.PI * 2);
-        ctx.fillStyle = envColor;
+        ctx.fillStyle = envFill;
         ctx.fill();
         ctx.strokeStyle = envStroke;
-        ctx.lineWidth = 1.8;
-        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
         ctx.stroke();
         ctx.setLineDash([]);
         ctx.restore();
@@ -1069,15 +1239,22 @@ export function HoleMap({
           for (let i = 1; i < preview.flightPoints.length; i += 1) {
             ctx.lineTo(preview.flightPoints[i].x, preview.flightPoints[i].y);
           }
+          // Solid ink under-stroke for high contrast + crawling cream/ochre dashed flight path
+          ctx.strokeStyle = WPA_SWATCHES.warmInk;
+          ctx.lineWidth = 4.5;
+          ctx.setLineDash([8, 6]);
+          ctx.lineDashOffset = dashCrawl;
+          ctx.stroke();
+
           ctx.strokeStyle = preview.treeWarning
-            ? "#fb923c"
+            ? WPA_SWATCHES.terracotta
             : preview.isPuttLine
-              ? "#fde047"
-              : "#ffffff";
-          ctx.lineWidth = 2.8;
-          ctx.setLineDash([7, 5]);
+              ? WPA_SWATCHES.ochre
+              : WPA_SWATCHES.cream;
+          ctx.lineWidth = 2.6;
           ctx.stroke();
           ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
         }
 
         if (preview.rollPoints.length > 0) {
@@ -1087,60 +1264,70 @@ export function HoleMap({
           for (const rp of preview.rollPoints) {
             ctx.lineTo(rp.x, rp.y);
           }
-          ctx.strokeStyle = "#fdba74";
+          ctx.strokeStyle = WPA_SWATCHES.ochre;
           ctx.lineWidth = 2.4;
           ctx.setLineDash([3, 3]);
+          ctx.lineDashOffset = dashCrawl * 0.7;
           ctx.stroke();
           ctx.setLineDash([]);
+          ctx.lineDashOffset = 0;
         }
 
         ctx.beginPath();
         ctx.arc(preview.expectedLanding.x, preview.expectedLanding.y, 4.5, 0, Math.PI * 2);
         ctx.fillStyle = envStroke;
         ctx.fill();
+        ctx.strokeStyle = WPA_SWATCHES.warmInk;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
 
         const tagText = preview.isPuttLine
           ? `PUTT ~${preview.puttChancePct}%`
           : preview.treeWarning
             ? "TREE RISK"
             : SURFACE_BADGE[preview.expectedSurface].label;
-        ctx.font = "800 9px ui-sans-serif, system-ui, sans-serif";
-        const tw = ctx.measureText(tagText).width + 10;
-        const tx = preview.expectedLanding.x - tw / 2;
-        const ty = preview.expectedLanding.y - preview.spreadCrossFt - 18;
-        ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
-        ctx.beginPath();
-        ctx.roundRect(tx, ty, tw, 15, 4);
-        ctx.fill();
-        ctx.fillStyle = preview.isPuttLine
-          ? "#fde047"
-          : isObPreview
-            ? "#fda4af"
-            : preview.treeWarning
-              ? "#fdba74"
-              : "#f8fafc";
-        ctx.textAlign = "center";
-        ctx.fillText(tagText, preview.expectedLanding.x, ty + 10.5);
+        drawWpaTag(
+          ctx,
+          tagText,
+          preview.expectedLanding.x,
+          preview.expectedLanding.y - preview.spreadCrossFt - 14,
+          preview.isPuttLine
+            ? WPA_SWATCHES.ochre
+            : isObPreview || preview.treeWarning
+              ? WPA_SWATCHES.burntOrange
+              : WPA_SWATCHES.cream,
+          isObPreview || preview.treeWarning ? WPA_SWATCHES.cream : WPA_SWATCHES.warmInk,
+        );
       }
 
-      // 10. Draggable Aim Handle
+      // 6f. Draggable Aim Handle (flat offset shadow + crisp #2B2A24 border)
       if (!anim.active) {
         const handle = getAimHandleWorld();
         ctx.beginPath();
         ctx.moveTo(discPos.x, discPos.y);
         ctx.lineTo(handle.x, handle.y);
-        ctx.strokeStyle = "rgba(255,255,255,0.65)";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = WPA_SWATCHES.warmInk;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.strokeStyle = WPA_SWATCHES.cream;
+        ctx.lineWidth = 1.8;
         ctx.stroke();
 
         ctx.save();
         ctx.translate(handle.x, handle.y);
         ctx.rotate(aimAngleRad);
+
+        // Flat offset shadow
+        ctx.beginPath();
+        ctx.arc(2, 2, 12, 0, Math.PI * 2);
+        ctx.fillStyle = WPA_SWATCHES.deepPine;
+        ctx.fill();
+
         ctx.beginPath();
         ctx.arc(0, 0, 12, 0, Math.PI * 2);
-        ctx.fillStyle = showFirstThrowHint ? "#facc15" : "rgba(15, 23, 42, 0.84)";
+        ctx.fillStyle = showFirstThrowHint ? WPA_SWATCHES.terracotta : WPA_SWATCHES.ochre;
         ctx.fill();
-        ctx.strokeStyle = "#ffffff";
+        ctx.strokeStyle = WPA_SWATCHES.warmInk;
         ctx.lineWidth = 2;
         ctx.stroke();
 
@@ -1148,25 +1335,32 @@ export function HoleMap({
         ctx.moveTo(-3, -4);
         ctx.lineTo(4, 0);
         ctx.lineTo(-3, 4);
-        ctx.strokeStyle = showFirstThrowHint ? "#0f172a" : "#fde047";
-        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = showFirstThrowHint ? WPA_SWATCHES.cream : WPA_SWATCHES.warmInk;
+        ctx.lineWidth = 2.4;
         ctx.stroke();
         ctx.restore();
       }
 
-      // 11. Active flight trail
+      // 6g. Active flight trail (crawling ochre/cream silkscreen ribbon)
       if (liveTrail.length > 1) {
         ctx.beginPath();
         ctx.moveTo(liveTrail[0].x, liveTrail[0].y);
         for (let i = 1; i < liveTrail.length; i += 1) {
           ctx.lineTo(liveTrail[i].x, liveTrail[i].y);
         }
-        ctx.strokeStyle = "#fef08a";
-        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = WPA_SWATCHES.warmInk;
+        ctx.lineWidth = 5;
         ctx.stroke();
+        ctx.strokeStyle = WPA_SWATCHES.ochre;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 4]);
+        ctx.lineDashOffset = dashCrawl * 1.4;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineDashOffset = 0;
       }
 
-      // 12. Player's Disc (with subtle airborne shadow & scale lift during flight)
+      // 6h. Player's Disc (terracotta with crisp #2B2A24 border & flat offset shadow)
       if (discLift > 0.04) {
         ctx.beginPath();
         ctx.ellipse(
@@ -1178,7 +1372,7 @@ export function HoleMap({
           0,
           Math.PI * 2,
         );
-        ctx.fillStyle = `rgba(2, 6, 23, ${0.28 * (1 - discLift * 0.35)})`;
+        ctx.fillStyle = "rgba(31, 53, 43, 0.25)";
         ctx.fill();
       }
 
@@ -1186,17 +1380,22 @@ export function HoleMap({
       const discScale = 1 + discLift * 0.22;
 
       ctx.beginPath();
-      ctx.arc(liveDiscPos.x, discVisualY, 10 * discScale, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(255,255,255,0.28)";
+      ctx.arc(liveDiscPos.x + 2, discVisualY + 2, 6.8 * discScale, 0, Math.PI * 2);
+      ctx.fillStyle = WPA_SWATCHES.deepPine;
       ctx.fill();
 
       ctx.beginPath();
-      ctx.arc(liveDiscPos.x, discVisualY, 6.5 * discScale, 0, Math.PI * 2);
-      ctx.fillStyle = "#f97316";
+      ctx.arc(liveDiscPos.x, discVisualY, 6.8 * discScale, 0, Math.PI * 2);
+      ctx.fillStyle = WPA_SWATCHES.terracotta;
       ctx.fill();
-      ctx.strokeStyle = "#ffffff";
+      ctx.strokeStyle = WPA_SWATCHES.warmInk;
       ctx.lineWidth = 2;
       ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(liveDiscPos.x, discVisualY, 2.5 * discScale, 0, Math.PI * 2);
+      ctx.fillStyle = WPA_SWATCHES.cream;
+      ctx.fill();
 
       // 13. Particles
       const particles = particlesRef.current;
@@ -1221,6 +1420,21 @@ export function HoleMap({
       ctx.globalAlpha = 1;
 
       ctx.restore();
+
+      // Screen-space matte poster paper grain (5.5% multiply) & double-line WPA National Park poster frame
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      if (paperGrainPattern) {
+        ctx.save();
+        ctx.globalCompositeOperation = "multiply";
+        ctx.globalAlpha = 0.055;
+        ctx.fillStyle = paperGrainPattern;
+        ctx.fillRect(0, 0, size.w, size.h);
+        ctx.restore();
+      }
+      drawWpaPosterFrame(ctx, size.w, size.h);
+      ctx.restore();
+
       rafId = requestAnimationFrame(render);
     };
 
@@ -1444,7 +1658,7 @@ export function HoleMap({
   return (
     <div
       ref={containerRef}
-      className="absolute inset-0 h-full w-full overflow-hidden bg-emerald-950 select-none"
+      className="absolute inset-0 h-full w-full overflow-hidden bg-[#1F352B] select-none"
     >
       <canvas
         ref={canvasRef}
@@ -1453,21 +1667,21 @@ export function HoleMap({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onWheel={handleWheel}
-        aria-label={`Full-screen top-down map of Hole ${hole.number} ${hole.name}. Drag the yellow aim handle to rotate throw direction, or drag the map to pan.`}
+        aria-label={`Full-screen top-down map of Hole ${hole.number} ${hole.name}. Drag the ochre aim handle to rotate throw direction, or drag the map to pan.`}
         className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
       />
 
-      {/* Right-side floating Zoom & Recenter Controls positioned clear of the docked bottom strip */}
+      {/* Right-side floating Zoom & Recenter Controls — Flat WPA Parchment Tags */}
       <div
         style={{ bottom: `${Math.max(210, bottomInsetPx + 14)}px` }}
-        className="pointer-events-auto absolute right-2.5 z-20 flex flex-col gap-1.5"
+        className="pointer-events-auto absolute right-3.5 z-20 flex flex-col gap-1.5"
       >
         <button
           type="button"
           onClick={() => adjustZoom(ZOOM_IN_NOTCH)}
           aria-label="Zoom in map"
           title="Zoom in"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+          className="wpa-tag flex h-10 w-10 items-center justify-center transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
         >
           <Plus className="h-4 w-4" />
         </button>
@@ -1476,7 +1690,7 @@ export function HoleMap({
           onClick={() => adjustZoom(0.82)}
           aria-label="Zoom out map"
           title="Zoom out"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+          className="wpa-tag flex h-10 w-10 items-center justify-center transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
         >
           <Minus className="h-4 w-4" />
         </button>
@@ -1485,7 +1699,7 @@ export function HoleMap({
           onClick={recenterOnDisc}
           aria-label="Center map on disc"
           title="Center on disc"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/20 bg-slate-950/75 text-white shadow-md backdrop-blur-md transition hover:bg-slate-900 active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+          className="wpa-tag flex h-10 w-10 items-center justify-center transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
         >
           <Crosshair className="h-4 w-4" />
         </button>

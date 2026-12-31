@@ -850,12 +850,12 @@ export function DiscardsGame() {
 
   const lieBadge =
     round.currentSurface === "tee"
-      ? { label: "TEE", cls: "bg-emerald-500/25 text-emerald-200 border-emerald-400/35" }
+      ? { label: "TEE", cls: "bg-[#C9683A] text-[#F4EFE1] border-[#2B2A24]" }
       : round.currentSurface === "fairway"
-        ? { label: "FAIRWAY", cls: "bg-emerald-500/25 text-emerald-200 border-emerald-400/35" }
+        ? { label: "FAIRWAY", cls: "bg-[#A7B57E] text-[#1F352B] border-[#2B2A24]" }
         : round.currentSurface === "rough"
-          ? { label: "ROUGH (-12%)", cls: "bg-amber-500/25 text-amber-200 border-amber-400/40" }
-          : { label: "CHAINS", cls: "bg-amber-400/30 text-amber-200 border-amber-300/50" };
+          ? { label: "ROUGH (-12%)", cls: "bg-[#D8A24A] text-[#2B2A24] border-[#2B2A24]" }
+          : { label: "CHAINS", cls: "bg-[#D8A24A] text-[#2B2A24] border-[#2B2A24]" };
 
   if (screen === "select") {
     return (
@@ -928,24 +928,24 @@ export function DiscardsGame() {
         showFirstThrowHint={showFirstThrowHint}
       />
 
-      {/* Floating Translucent Top HUD (pointer-events-none outside pills so map stays draggable) */}
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col gap-1.5 bg-gradient-to-b from-slate-950/70 via-slate-950/25 to-transparent px-2.5 pt-[max(0.5rem,env(safe-area-inset-top))] pb-3 text-white sm:px-4">
-        <div className="flex items-center justify-between gap-1 sm:gap-1.5">
+      {/* Floating WPA Parchment Top HUD (flat #F4EFE1 tags with #2B2A24 border & solid offset shadow, zero blur) */}
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-col gap-1.5 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-5">
+        <div className="flex items-center justify-between gap-1.5">
           {/* Left: Brand + Course Switcher */}
-          <div className="pointer-events-auto flex items-center gap-1 rounded-2xl border border-white/15 bg-slate-950/72 p-1 shadow-lg backdrop-blur-md sm:gap-1.5">
+          <div className="wpa-tag pointer-events-auto flex items-center gap-1 p-1 sm:gap-1.5">
             <div className="hidden items-center gap-1.5 pl-1 sm:flex">
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-amber-400 text-xs font-black text-emerald-950 shadow-xs">
+              <span className="wpa-display flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#C9683A] text-xs font-bold text-[#F4EFE1]">
                 D
               </span>
-              <span className="text-xs font-black tracking-tight">Discards</span>
+              <span className="wpa-display text-sm font-bold text-[#1F352B]">Discards</span>
             </div>
 
-            <div className="flex rounded-xl bg-white/10 p-0.5 text-[10px] font-bold sm:text-[11px]">
+            <div className="flex rounded-[4px] border border-[#2B2A24]/30 bg-[#E6DEC8] p-0.5 text-[10px] font-bold sm:text-[11px]">
               <button
                 type="button"
                 onClick={requestOpenCourseSelect}
                 title={`Current course: ${course.name} — tap to choose another course`}
-                className="flex items-center gap-1 rounded-lg bg-emerald-500 px-1.5 py-1 text-slate-950 shadow-xs transition hover:bg-emerald-400 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:px-2"
+                className="wpa-display flex items-center gap-1 rounded-[3px] border border-[#2B2A24] bg-[#345641] px-2 py-1 text-[#F4EFE1] transition hover:bg-[#1F352B] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
               >
                 <Compass className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span className="max-w-[82px] truncate sm:max-w-[120px]">{course.shortName}</span>
@@ -954,7 +954,7 @@ export function DiscardsGame() {
                 <button
                   type="button"
                   onClick={() => requestCourseSwitch("daily-9")}
-                  className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-emerald-100 transition hover:text-white focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:gap-1 sm:px-2"
+                  className="wpa-display flex items-center gap-0.5 rounded-[3px] px-1.5 py-1 text-[#2B2A24] transition hover:bg-[#D5C5A3] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none sm:gap-1 sm:px-2"
                 >
                   <Calendar className="h-3 w-3" />
                   Daily
@@ -964,13 +964,13 @@ export function DiscardsGame() {
           </div>
 
           {/* Center: Hole / Par / Shot / Scorecard Pill */}
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-white/15 bg-slate-950/72 px-2 py-1 text-xs shadow-lg backdrop-blur-md sm:gap-2 sm:px-2.5">
+          <div className="wpa-tag pointer-events-auto flex items-center gap-2 px-2.5 py-1 text-xs">
             <div className="leading-tight">
-              <div className="text-[11px] font-extrabold sm:text-xs">
+              <div className="wpa-display text-xs font-bold text-[#1F352B] sm:text-sm">
                 H{currentHole.number}
-                <span className="hidden text-emerald-200 md:inline"> · {currentHole.name}</span>
+                <span className="hidden text-[#345641] md:inline"> · {currentHole.name}</span>
               </div>
-              <div className="text-[9px] font-semibold text-emerald-200 sm:text-[10px]">
+              <div className="tabular-nums text-[10px] font-semibold text-[#345641]">
                 Par {currentHole.par} · Shot {round.holeStrokes + (round.status === "playing" ? 1 : 0)}
               </div>
             </div>
@@ -978,15 +978,15 @@ export function DiscardsGame() {
               type="button"
               onClick={() => setScorecardDrawerOpen(true)}
               aria-label="Open scorecard"
-              className="flex h-7 items-center gap-1 rounded-xl border border-amber-300/35 bg-amber-400/15 px-1.5 text-[11px] font-extrabold text-amber-300 transition hover:bg-amber-400/25 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-8 sm:px-2 sm:text-xs"
+              className="tabular-nums flex h-7 items-center gap-1 rounded-[4px] border border-[#2B2A24] bg-[#D8A24A] px-2 text-[11px] font-extrabold text-[#2B2A24] transition hover:bg-[#C68E3F] focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none sm:h-8 sm:text-xs"
             >
               <ClipboardList className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               <span>{formatScoreVsPar(cumulativeVsPar)}</span>
             </button>
           </div>
 
-          {/* Right: Clubhouse, Mute, Restart Menu */}
-          <div className="pointer-events-auto flex items-center gap-0.5 rounded-2xl border border-white/15 bg-slate-950/72 p-0.5 shadow-lg backdrop-blur-md sm:p-1">
+          {/* Right: Clubhouse, Ambience, Mute, Restart Menu */}
+          <div className="wpa-tag pointer-events-auto flex items-center gap-0.5 p-0.5 sm:p-1">
             <button
               type="button"
               onClick={() => {
@@ -995,7 +995,7 @@ export function DiscardsGame() {
               }}
               aria-label="Open leaderboards and profile"
               title="Leaderboards & Profile"
-              className="flex h-7 w-7 items-center justify-center rounded-xl text-emerald-100 transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-8 sm:w-8"
+              className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[#2B2A24] transition hover:bg-[#E6DEC8] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none sm:h-8 sm:w-8"
             >
               <Trophy className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </button>
@@ -1017,8 +1017,8 @@ export function DiscardsGame() {
                     ? "Map ambience: On — tap to pause foliage & water motion"
                     : "Map ambience: Off — tap to enable foliage & water motion"
               }
-              className={`flex h-7 w-7 items-center justify-center rounded-xl transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-8 sm:w-8 ${
-                !reducedMotion && ambienceEnabled ? "text-emerald-300" : "text-slate-400"
+              className={`flex h-7 w-7 items-center justify-center rounded-[4px] transition hover:bg-[#E6DEC8] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none sm:h-8 sm:w-8 ${
+                !reducedMotion && ambienceEnabled ? "text-[#345641]" : "text-[#75966B]"
               }`}
             >
               <Leaf className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -1028,9 +1028,9 @@ export function DiscardsGame() {
               onClick={handleToggleMute}
               aria-label={muted ? "Unmute sound effects" : "Mute sound effects"}
               title={muted ? "Unmute" : "Mute"}
-              className="flex h-7 w-7 items-center justify-center rounded-xl text-emerald-100 transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-8 sm:w-8"
+              className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[#2B2A24] transition hover:bg-[#E6DEC8] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none sm:h-8 sm:w-8"
             >
-              {muted ? <VolumeX className="h-3.5 w-3.5 text-rose-300 sm:h-4 sm:w-4" /> : <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
+              {muted ? <VolumeX className="h-3.5 w-3.5 text-[#B24C2B] sm:h-4 sm:w-4" /> : <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
             </button>
             <div className="relative">
               <button
@@ -1038,58 +1038,58 @@ export function DiscardsGame() {
                 onClick={() => setMenuOpen((o) => !o)}
                 aria-label="Round options"
                 title="Restart or forfeit"
-                className="flex h-7 w-7 items-center justify-center rounded-xl text-emerald-100 transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:h-8 sm:w-8"
+                className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[#2B2A24] transition hover:bg-[#E6DEC8] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none sm:h-8 sm:w-8"
               >
                 <RotateCcw className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </button>
               {menuOpen && (
-                <div className="absolute top-10 right-0 z-50 w-52 rounded-xl border border-stone-200 bg-white p-1.5 text-xs font-bold text-slate-800 shadow-xl animate-notice-in">
+                <div className="wpa-tag absolute top-10 right-0 z-50 w-52 p-1.5 text-xs font-bold text-[#2B2A24] animate-notice-in">
                   <button
                     type="button"
                     onClick={handleToggleAmbience}
-                    className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left hover:bg-stone-100"
+                    className="flex w-full items-center justify-between gap-2 rounded-[4px] px-3 py-2 text-left hover:bg-[#E6DEC8]"
                   >
                     <span className="flex items-center gap-2">
                       <Leaf
                         className={`h-3.5 w-3.5 ${
-                          !reducedMotion && ambienceEnabled ? "text-emerald-600" : "text-slate-400"
+                          !reducedMotion && ambienceEnabled ? "text-[#345641]" : "text-[#75966B]"
                         }`}
                       />
                       Map Ambience
                     </span>
                     <span
-                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
+                      className={`rounded-[3px] border border-[#2B2A24]/40 px-1.5 py-0.5 text-[10px] font-extrabold ${
                         reducedMotion
-                          ? "bg-slate-100 text-slate-500"
+                          ? "bg-[#E6DEC8] text-[#2B2A24]"
                           : ambienceEnabled
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-100 text-slate-600"
+                            ? "bg-[#A7B57E] text-[#1F352B]"
+                            : "bg-[#E6DEC8] text-[#2B2A24]"
                       }`}
                     >
                       {reducedMotion ? "Reduced" : ambienceEnabled ? "On" : "Off"}
                     </span>
                   </button>
-                  <div className="my-1 border-t border-stone-200" />
+                  <div className="my-1 border-t border-[#2B2A24]/25" />
                   <button
                     type="button"
                     onClick={() => setConfirmAction({ kind: "restart_hole" })}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-stone-100"
+                    className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-left hover:bg-[#E6DEC8]"
                   >
-                    <RotateCcw className="h-3.5 w-3.5 text-emerald-700" />
+                    <RotateCcw className="h-3.5 w-3.5 text-[#345641]" />
                     Restart Hole {currentHole.number}
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmAction({ kind: "restart_round" })}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-stone-100"
+                    className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-left hover:bg-[#E6DEC8]"
                   >
-                    <RotateCcw className="h-3.5 w-3.5 text-amber-600" />
+                    <RotateCcw className="h-3.5 w-3.5 text-[#C68E3F]" />
                     Restart Full Round
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmAction({ kind: "forfeit_round" })}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-rose-600 hover:bg-rose-50"
+                    className="flex w-full items-center gap-2 rounded-[4px] px-3 py-2 text-left text-[#B24C2B] hover:bg-[#E6DEC8]"
                   >
                     <Flag className="h-3.5 w-3.5" />
                     Forfeit Round
@@ -1100,24 +1100,24 @@ export function DiscardsGame() {
           </div>
         </div>
 
-        {/* Floating Wind Compass & Lie/Distance Readout Pills */}
+        {/* Floating Wind Compass & Lie/Distance Readout Parchment Tags */}
         <div className="flex items-start justify-between gap-2">
           <div
-            className="pointer-events-auto flex items-center gap-2 rounded-xl border border-white/15 bg-slate-950/72 px-2.5 py-1 text-white shadow-md backdrop-blur-md"
+            className="wpa-tag pointer-events-auto flex items-center gap-2 px-2.5 py-1"
             title="Current wind direction and speed (affects disc flight)"
           >
-            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white/10">
+            <div className="flex h-6 w-6 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#4F7B8A]">
               <Navigation
-                className="h-3.5 w-3.5 text-sky-300 transition-transform duration-300"
+                className="h-3.5 w-3.5 text-[#F4EFE1] transition-transform duration-300"
                 style={{ transform: `rotate(${effectiveWind.directionDeg}deg)` }}
                 aria-hidden="true"
               />
             </div>
             <div className="leading-tight">
-              <div className="text-[9px] font-bold tracking-wider uppercase text-slate-300">
+              <div className="wpa-display text-[9px] font-bold text-[#345641]">
                 Wind {windModified ? "(FX)" : ""}
               </div>
-              <div className="text-[11px] font-extrabold">
+              <div className="tabular-nums text-[11px] font-extrabold text-[#2B2A24]">
                 {effectiveWind.speedMph === 0
                   ? "Calm"
                   : `${effectiveWind.speedMph} mph ${windLabel(effectiveWind.directionDeg)}`}
@@ -1125,11 +1125,11 @@ export function DiscardsGame() {
             </div>
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-white/15 bg-slate-950/72 px-2.5 py-1 text-white shadow-md backdrop-blur-md">
-            <span className="text-[11px] font-extrabold">{distToPinFt} ft</span>
-            <span className="text-[10px] text-slate-300">to pin</span>
+          <div className="wpa-tag pointer-events-auto flex items-center gap-1.5 px-2.5 py-1">
+            <span className="tabular-nums text-xs font-extrabold text-[#1F352B]">{distToPinFt} ft</span>
+            <span className="text-[10px] font-semibold text-[#345641]">to pin</span>
             <span
-              className={`rounded-md border px-1.5 py-0.5 text-[9px] font-black tracking-wide ${lieBadge.cls}`}
+              className={`wpa-display rounded-[3px] border px-1.5 py-0.5 text-[9px] font-bold ${lieBadge.cls}`}
             >
               {lieBadge.label}
             </span>
