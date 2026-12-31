@@ -102,7 +102,10 @@ export type EffectKind =
   | "ground_roller"
   | "laser_focus"
   | "tree_shield"
-  | "chain_magnet";
+  | "chain_magnet"
+  | "extra_turn"
+  | "hard_hyzer"
+  | "hard_anhyzer";
 
 export type EffectCard = {
   id: string;

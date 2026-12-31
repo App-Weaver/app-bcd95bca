@@ -383,6 +383,27 @@ const EFFECT_SPECS: EffectSpec[] = [
     badge: "Putt",
     tooltip: "Expands basket chain-capture radius by 30% on puttable cards.",
   },
+  {
+    kind: "extra_turn",
+    name: "Extra Turn",
+    shortTag: "+65% Curve",
+    badge: "Curve",
+    tooltip: "Amplifies your disc's natural turn and fade by 65% to bend deeper around curving fairways.",
+  },
+  {
+    kind: "hard_hyzer",
+    name: "Sharp Hyzer",
+    shortTag: "+35ft Left",
+    badge: "Curve",
+    tooltip: "Adds +35 ft of sharp left-curving hyzer hook to any throw to wrap around corners and trees.",
+  },
+  {
+    kind: "hard_anhyzer",
+    name: "Deep Anhyzer",
+    shortTag: "+35ft Right",
+    badge: "Curve",
+    tooltip: "Adds +35 ft of wide right-curving anhyzer turn to any throw to carve around doglegs.",
+  },
 ];
 
 export function shuffleWithRng<T>(items: T[], rng: () => number): T[] {
@@ -469,5 +490,9 @@ export function getEffectAccent(kind: EffectKind): { bg: string; border: string;
       return { bg: "#D8E8D2", border: "#345641", text: "#1F3D2B" };
     case "chain_magnet":
       return { bg: "#F6E9BE", border: "#B8822A", text: "#7F5512" };
+    case "extra_turn":
+    case "hard_hyzer":
+    case "hard_anhyzer":
+      return { bg: "#EDE0EA", border: "#6E4068", text: "#4B2647" };
   }
 }

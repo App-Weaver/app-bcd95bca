@@ -130,6 +130,27 @@ export function findLastInBoundsPointOnPath(
   return fallback;
 }
 
+export function getEffectiveCurveFt(
+  baseCurveFt: number,
+  effect: EffectCard | null,
+  aimedNearBasket: boolean,
+): number {
+  let curveFt = aimedNearBasket ? baseCurveFt * 0.35 : baseCurveFt;
+  if (!effect) return curveFt;
+  if (effect.kind === "extra_turn") {
+    if (Math.abs(curveFt) >= 8) {
+      curveFt *= 1.65;
+    } else {
+      curveFt += curveFt < 0 ? -24 : 24;
+    }
+  } else if (effect.kind === "hard_hyzer") {
+    curveFt += aimedNearBasket ? 14 : 35;
+  } else if (effect.kind === "hard_anhyzer") {
+    curveFt -= aimedNearBasket ? 14 : 35;
+  }
+  return curveFt;
+}
+
 export function getEffectiveWind(
   baseWind: WindState,
   aimAngleRad: number,
@@ -306,7 +327,7 @@ export function computeShotPreview(
     startPos,
     aimAngleRad,
     powerFt,
-    aimedNearBasket ? card.curveFt * 0.35 : card.curveFt,
+    getEffectiveCurveFt(card.curveFt, effect, aimedNearBasket),
     effectiveWind,
     aimedNearBasket ? 0 : rollFt,
   );
@@ -404,7 +425,7 @@ export function resolveThrow(
     startPos,
     aimAngleRad,
     powerFt,
-    aimedNearBasket ? card.curveFt * 0.35 : card.curveFt,
+    getEffectiveCurveFt(card.curveFt, effect, aimedNearBasket),
     preview.effectiveWind,
     aimedNearBasket ? 0 : rollFt,
     offsetAlong,

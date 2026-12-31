@@ -271,6 +271,69 @@ export const EffectIllustration = memo(function EffectIllustration({
           <path d="M18 27V32" stroke={color} strokeWidth="2.4" strokeLinecap="round" />
         </svg>
       );
+    case "extra_turn":
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <path
+            d="M18 30C27 25 27 17 18 13C11 10 11 7 18 6"
+            stroke={color}
+            strokeWidth="2.8"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <path
+            d="M14 4L20 6L15 11"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <circle cx="18" cy="30" r="2.2" fill={color} />
+        </svg>
+      );
+    case "hard_hyzer":
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <path
+            d="M24 30C26 19 20 11 9 9"
+            stroke={color}
+            strokeWidth="2.8"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <path
+            d="M14 5L8 9L13 14"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <circle cx="24" cy="30" r="2.2" fill={color} />
+        </svg>
+      );
+    case "hard_anhyzer":
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <path
+            d="M12 30C10 19 16 11 27 9"
+            stroke={color}
+            strokeWidth="2.8"
+            strokeLinecap="round"
+            fill="none"
+          />
+          <path
+            d="M22 5L28 9L23 14"
+            stroke={color}
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+          <circle cx="12" cy="30" r="2.2" fill={color} />
+        </svg>
+      );
   }
 });
 
