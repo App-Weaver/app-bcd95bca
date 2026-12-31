@@ -524,35 +524,33 @@ function nearAnyPoly(pt: Point, polys: Polygon[], pad: number): boolean {
   return false;
 }
 
-const COURSE_TREE_PALETTES: Record<StandardCourseId, TreeKind[]> = {
-  "pinecrest-9": ["pine", "pine", "oak", "birch", "maple", "cypress", "willow"],
-  "meadowbrook-9": ["oak", "birch", "birch", "maple", "willow", "pine", "cypress"],
-  "whispering-woods-9": ["pine", "pine", "cypress", "cypress", "birch", "maple", "oak"],
-  "saltwind-bluffs-9": ["cypress", "cypress", "pine", "willow", "birch", "oak"],
-  "granite-peak-9": ["pine", "pine", "cypress", "birch", "oak", "maple"],
-  "redwood-canyon-9": ["pine", "cypress", "maple", "maple", "oak", "birch", "willow"],
-  "serpent-river-9": ["willow", "willow", "birch", "cypress", "oak", "maple", "pine"],
+const COURSE_TREE_KIND: Record<StandardCourseId, TreeKind> = {
+  "pinecrest-9": "pine",
+  "meadowbrook-9": "oak",
+  "whispering-woods-9": "birch",
+  "saltwind-bluffs-9": "cypress",
+  "granite-peak-9": "pine",
+  "redwood-canyon-9": "maple",
+  "serpent-river-9": "willow",
 };
 
 /**
- * Deterministically populates abundant multi-variety woodland trees strictly outside fairways,
- * water OB, path OB, tee pads, and baskets.
+ * Deterministically populates abundant woodland trees strictly outside fairways,
+ * water OB, path OB, tee pads, and baskets, unifying all trees within a course
+ * to that course's signature tree variety.
  */
 function populateRoughWoodlands(
   holes: HoleDefinition[],
   courseId: StandardCourseId,
 ): HoleDefinition[] {
-  const palette = COURSE_TREE_PALETTES[courseId];
+  const courseTreeKind = COURSE_TREE_KIND[courseId];
   return holes.map((hole) => {
     const rng = createSeededRng(`${courseId}-rough-woods-h${hole.number}`);
-    // Preserve hand-placed trees while subtly diversifying a few existing oaks/pines
-    const trees: TreeObstacle[] = hole.trees.map((t, idx) => {
-      if (idx % 3 === 1) {
-        const alt = palette[Math.floor(rng() * palette.length)];
-        return { ...t, kind: alt };
-      }
-      return { ...t };
-    });
+    // Unify all hand-placed trees on the course to the course's signature variety
+    const trees: TreeObstacle[] = hole.trees.map((t) => ({
+      ...t,
+      kind: courseTreeKind,
+    }));
 
     const stepX = 32;
     const stepY = 32;
@@ -579,7 +577,7 @@ function populateRoughWoodlands(
         if (nearAnyPoly(pt, hole.waterOb, 12)) continue;
         if (nearAnyPoly(pt, hole.pathOb, 12)) continue;
 
-        const kind = palette[Math.floor(rng() * palette.length)];
+        const kind = courseTreeKind;
         const canopyRadius =
           kind === "cypress"
             ? Math.round(16 + rng() * 6)
