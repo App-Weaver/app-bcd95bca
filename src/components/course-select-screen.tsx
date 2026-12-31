@@ -380,7 +380,7 @@ export function CourseSelectScreen({
           {/* Tier 2: Easy — Meadowbrook Park, Whispering Woods & Saltwind Bluffs */}
           <section aria-label="Easy courses">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#7AA1AD]">
-              <span>2. Easy — Shoot Par on 2 of 3 to Unlock Standard</span>
+              <span>2. Easy</span>
               <span className="h-[2px] flex-1 bg-[#4F7B8A]" />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -408,7 +408,7 @@ export function CourseSelectScreen({
           {/* Tier 3: Standard — Granite Peak, Redwood Canyon & Serpent River */}
           <section aria-label="Standard courses">
             <div className="wpa-display mb-2 flex items-center gap-2 text-xs font-bold text-[#D8A24A]">
-              <span>3. Standard — Shoot Par on 2 of 3 to Unlock Hard</span>
+              <span>3. Standard</span>
               <span className="h-[2px] flex-1 bg-[#C68E3F]" />
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
