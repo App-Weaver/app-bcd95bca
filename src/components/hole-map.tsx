@@ -523,18 +523,24 @@ function buildStaticTerrainCanvas(hole: HoleDefinition, theme: CourseMapTheme): 
     break;
   }
 
-  // Layer 6: Outer Vignette Frame — dense dark-pine silhouettes framing outer course edges
-  for (let vx = 10; vx <= hole.width - 10; vx += 22) {
-    const topR = 9 + ((vx * 7) % 5);
-    const botR = 9 + ((vx * 11) % 5);
-    drawWpaPine(ctx, vx, 3, topR, theme.vignettePine, theme.vignettePine, false);
-    drawWpaPine(ctx, vx, hole.height - 2, botR, theme.vignettePine, theme.vignettePine, false);
+  // Layer 6: Outer Vignette Frame — dark-pine silhouettes matched to the same scale as in-map trees
+  const avgTreeR =
+    hole.trees.length > 0
+      ? hole.trees.reduce((sum, t) => sum + t.canopyRadius, 0) / hole.trees.length
+      : 21;
+  const edgeStepX = Math.max(24, Math.round(avgTreeR * 1.45));
+  const edgeStepY = Math.max(26, Math.round(avgTreeR * 1.55));
+  for (let vx = Math.round(edgeStepX * 0.4); vx <= hole.width - Math.round(edgeStepX * 0.3); vx += edgeStepX) {
+    const topR = avgTreeR * (0.92 + ((vx * 7) % 5) * 0.04);
+    const botR = avgTreeR * (0.92 + ((vx * 11) % 5) * 0.04);
+    drawWpaPine(ctx, vx, 0, topR, theme.vignettePine, theme.vignettePine, false);
+    drawWpaPine(ctx, vx, hole.height, botR, theme.vignettePine, theme.vignettePine, false);
   }
-  for (let vy = 16; vy <= hole.height - 16; vy += 24) {
-    const leftR = 9 + ((vy * 13) % 5);
-    const rightR = 9 + ((vy * 5) % 5);
-    drawWpaPine(ctx, 2, vy, leftR, theme.vignettePine, theme.vignettePine, false);
-    drawWpaPine(ctx, hole.width - 2, vy, rightR, theme.vignettePine, theme.vignettePine, false);
+  for (let vy = Math.round(edgeStepY * 0.6); vy <= hole.height - Math.round(edgeStepY * 0.6); vy += edgeStepY) {
+    const leftR = avgTreeR * (0.92 + ((vy * 13) % 5) * 0.04);
+    const rightR = avgTreeR * (0.92 + ((vy * 5) % 5) * 0.04);
+    drawWpaPine(ctx, -2, vy, leftR, theme.vignettePine, theme.vignettePine, false);
+    drawWpaPine(ctx, hole.width + 2, vy, rightR, theme.vignettePine, theme.vignettePine, false);
   }
 
   return off;

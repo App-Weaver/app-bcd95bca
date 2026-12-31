@@ -217,13 +217,13 @@ export function ControlDeck({
     >
       {/* PHONE ONLY: Risen Full-Size Readable Card while holding down on a card in the fan */}
       {inspectedCard && (
-        <div className="pointer-events-none card-no-select mx-auto mb-2 flex w-full max-w-[260px] flex-col items-center select-none md:hidden">
+        <div className="pointer-events-none card-no-select mx-auto mb-2 flex w-full max-w-[286px] flex-col items-center select-none md:hidden">
           <div
             role="region"
             aria-label={`Inspecting ${inspectedCard.cardType === "disc" ? inspectedCard.shortName : inspectedCard.name}`}
             className="animate-card-rise w-full overflow-hidden rounded-[6px] border-2 border-[#D8A24A] bg-[#1F352B] shadow-[4px_4px_0_#1F352B]"
           >
-            <div className="h-[224px] w-full">
+            <div className="h-[246px] w-full">
               {inspectedCard.cardType === "disc" ? (
                 <FullDiscCardFace
                   card={inspectedCard}
@@ -244,7 +244,7 @@ export function ControlDeck({
         </div>
       )}
 
-      <div className="pointer-events-auto mx-auto flex w-full max-w-6xl flex-col gap-2">
+      <div className="pointer-events-auto mx-auto flex w-full max-w-[1268px] flex-col gap-2">
         {/* PHONE FAN-ARC PICKER (< md): tap to pick, hold down to read enlarged card details */}
         <div
           role="group"
@@ -253,7 +253,7 @@ export function ControlDeck({
           onPointerUp={endPhoneHold}
           onPointerCancel={endPhoneHold}
           onContextMenu={(e) => e.preventDefault()}
-          className="card-no-select relative mb-3 flex h-[136px] w-full touch-none items-end justify-center overflow-visible pt-1 select-none md:hidden"
+          className="card-no-select relative mb-3 flex h-[148px] w-full touch-none items-end justify-center overflow-visible pt-1 select-none md:hidden"
         >
           <div className="flex w-full items-end justify-center px-1">
             {hand.map((card, idx) => {
@@ -273,7 +273,7 @@ export function ControlDeck({
                 <div
                   key={`${dealKey}-${card.id}`}
                   style={fanAnimStyle}
-                  className="animate-card-fan-in relative -mx-[12px] shrink-0"
+                  className="animate-card-fan-in relative -mx-[17px] shrink-0"
                 >
                   <button
                     ref={(el) => {
@@ -292,7 +292,7 @@ export function ControlDeck({
                     style={{
                       transform: `translateY(${isInspected ? -8 : yOff}px) rotate(${rot}deg)`,
                     }}
-                    className={`card-no-select relative block h-[122px] w-[74px] select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
+                    className={`card-no-select relative block h-[134px] w-[81px] select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
                       card.cardType === "effect"
                         ? isArmed
                           ? "card-effect-selected"
@@ -321,7 +321,7 @@ export function ControlDeck({
           role="group"
           aria-label="7-card docked hand: press Left and Right arrow keys to browse cards, Enter or Space to select"
           onContextMenu={(e) => e.preventDefault()}
-          className="card-no-select hidden h-[212px] w-full overflow-hidden select-none md:block"
+          className="card-no-select hidden h-[234px] w-full overflow-hidden select-none md:block"
         >
           <div className="grid w-full grid-cols-7 gap-2 pt-1">
             {hand.map((card, idx) => {
@@ -351,7 +351,7 @@ export function ControlDeck({
                     disabled={disabled}
                     aria-pressed={isSelected || isArmed}
                     aria-label={getCardAriaLabel(card, idx, isSelected, isArmed)}
-                    className={`card-no-select group relative h-[204px] w-full text-left select-none transition duration-150 ease-out active:translate-y-0 disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1F352B] focus-visible:outline-none ${
+                    className={`card-no-select group relative h-[224px] w-full text-left select-none transition duration-150 ease-out active:translate-y-0 disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1F352B] focus-visible:outline-none ${
                       card.cardType === "effect"
                         ? isArmed
                           ? "card-effect-selected -translate-y-1.5"
