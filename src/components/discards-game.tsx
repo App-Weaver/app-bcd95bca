@@ -54,6 +54,7 @@ import {
   createEmptyMeta,
   mergeMetaProgress,
   mergeRoundHistory,
+  reconcileMetaWithHistory,
   type BadgeDefinition,
 } from "@/lib/game/meta";
 import {
@@ -162,9 +163,10 @@ export function DiscardsGame() {
       if (localName) setDisplayName(localName);
 
       const localHistory = loadLocalHistory();
-      const localMeta = loadLocalMeta();
+      const localMeta = reconcileMetaWithHistory(loadLocalMeta(), localHistory);
       setHistory(localHistory);
       setMeta(localMeta);
+      saveLocalMeta(localMeta);
 
       const localActive = loadLocalActiveRound();
       if (
@@ -205,7 +207,10 @@ export function DiscardsGame() {
         setHistory(mergedHistory);
         saveLocalHistory(mergedHistory);
 
-        const mergedMeta = mergeMetaProgress(localMeta, prog.meta);
+        const mergedMeta = reconcileMetaWithHistory(
+          mergeMetaProgress(localMeta, prog.meta),
+          mergedHistory,
+        );
         setMeta(mergedMeta);
         saveLocalMeta(mergedMeta);
 
@@ -645,8 +650,8 @@ export function DiscardsGame() {
         return next;
       });
 
-      // Auto-submit for signed-in users with a display name
-      if (signedIn && displayName.trim()) {
+      // Auto-submit for signed-in users (server falls back to profile/session name if displayName is empty)
+      if (signedIn) {
         void fetch("/api/leaderboard", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -658,7 +663,7 @@ export function DiscardsGame() {
             totalStrokes: summary.totalStrokes,
             totalPar: summary.totalPar,
             holeScores: summary.holeScores,
-            displayName: displayName.trim(),
+            displayName: displayName.trim() || undefined,
           }),
         })
           .then((res) => {

@@ -187,18 +187,20 @@ export async function POST(req: NextRequest) {
       ? body.roundId
       : `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+  const balanceVersion = body.balanceVersion === 1 ? 1 : CURRENT_BALANCE_VERSION;
+
   try {
-    // For daily rounds, avoid duplicate entries for the same player/day: keep best score
+    // For daily rounds, avoid duplicate entries for the same player/day/balance: keep best score
     if (courseId === "daily-9" && dailyDate) {
       const existing = session
         ? await sql`
             SELECT id, score_vs_par FROM discards_rounds
-            WHERE course_id = 'daily-9' AND daily_date = ${dailyDate} AND user_id = ANY(${userIds})
+            WHERE course_id = 'daily-9' AND daily_date = ${dailyDate} AND balance_version = ${balanceVersion} AND user_id = ANY(${userIds})
             ORDER BY score_vs_par ASC LIMIT 1
           `
         : await sql`
             SELECT id, score_vs_par FROM discards_rounds
-            WHERE course_id = 'daily-9' AND daily_date = ${dailyDate} AND guest_id = ${guestId}
+            WHERE course_id = 'daily-9' AND daily_date = ${dailyDate} AND balance_version = ${balanceVersion} AND guest_id = ${guestId}
             ORDER BY score_vs_par ASC LIMIT 1
           `;
 
@@ -212,6 +214,7 @@ export async function POST(req: NextRequest) {
                 total_par = ${totalPar},
                 score_vs_par = ${scoreVsPar},
                 hole_scores = ${JSON.stringify(holeScores)}::jsonb,
+                balance_version = ${balanceVersion},
                 completed_at = NOW()
             WHERE id = ${String(existing[0].id)}
           `;
@@ -225,8 +228,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: true, id: String(existing[0].id), updated: true });
       }
     }
-
-    const balanceVersion = body.balanceVersion === 1 ? 1 : CURRENT_BALANCE_VERSION;
 
     await sql`
       INSERT INTO discards_rounds (

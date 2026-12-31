@@ -133,6 +133,7 @@ export function normalizeMeta(raw: Partial<MetaProgress> | null | undefined): Me
   const normalized: MetaProgress = {
     ...base,
     ...raw,
+    balanceVersion: CURRENT_BALANCE_VERSION,
     bestPinecrestVsPar: bestCourseVsPar["pinecrest-9"] ?? raw.bestPinecrestVsPar ?? null,
     bestDailyVsPar: bestCourseVsPar["daily-9"] ?? raw.bestDailyVsPar ?? null,
     bestCourseVsPar,
@@ -180,6 +181,7 @@ export function mergeMetaProgress(
   }
 
   const merged: MetaProgress = {
+    balanceVersion: CURRENT_BALANCE_VERSION,
     roundsCompleted: Math.max(local.roundsCompleted, cloud.roundsCompleted),
     birdiesOrBetter: Math.max(local.birdiesOrBetter, cloud.birdiesOrBetter),
     aces: Math.max(local.aces, cloud.aces),
@@ -251,6 +253,7 @@ export function applyCompletedRoundToMeta(
       : totalStrokes;
 
   const next: MetaProgress = {
+    balanceVersion: CURRENT_BALANCE_VERSION,
     roundsCompleted: prev.roundsCompleted + 1,
     birdiesOrBetter: prev.birdiesOrBetter + birdiesInRound,
     aces: prev.aces + acesInRound,
@@ -277,6 +280,42 @@ export function applyCompletedRoundToMeta(
   }
 
   return { next, newlyUnlocked, newlyUnlockedCourses };
+}
+
+export function reconcileMetaWithHistory(
+  metaRaw: MetaProgress,
+  history: SavedRoundSummary[],
+): MetaProgress {
+  const base = normalizeMeta(metaRaw);
+  const currentRounds = history.filter(
+    (item) => item && item.balanceVersion === CURRENT_BALANCE_VERSION,
+  );
+  if (currentRounds.length === 0) return base;
+
+  let rebuilt = createEmptyMeta();
+  for (const round of currentRounds) {
+    const holes = Array.isArray(round.holeScores) ? round.holeScores : [];
+    const { next } = applyCompletedRoundToMeta(rebuilt, round.courseId, holes);
+    // Preserve exact summary totals even if holeScores were omitted
+    if (holes.length === 0) {
+      const prevVs = next.bestCourseVsPar?.[round.courseId];
+      next.bestCourseVsPar = {
+        ...(next.bestCourseVsPar ?? {}),
+        [round.courseId]:
+          typeof prevVs === "number" ? Math.min(prevVs, round.scoreVsPar) : round.scoreVsPar,
+      };
+      const prevSt = next.bestCourseStrokes?.[round.courseId];
+      next.bestCourseStrokes = {
+        ...(next.bestCourseStrokes ?? {}),
+        [round.courseId]:
+          typeof prevSt === "number" ? Math.min(prevSt, round.totalStrokes) : round.totalStrokes,
+      };
+      next.unlockedCourses = computeUnlockedCourses(next);
+    }
+    rebuilt = next;
+  }
+
+  return mergeMetaProgress(base, rebuilt);
 }
 
 export function getClosestUpcomingMilestone(

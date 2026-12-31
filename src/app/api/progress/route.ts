@@ -119,9 +119,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.meta) {
+      const stampedMeta = { ...body.meta, balanceVersion: CURRENT_BALANCE_VERSION };
       await sql`
         INSERT INTO discards_meta (user_id, meta_json, updated_at)
-        VALUES (${session.user.id}, ${JSON.stringify(body.meta)}::jsonb, NOW())
+        VALUES (${session.user.id}, ${JSON.stringify(stampedMeta)}::jsonb, NOW())
         ON CONFLICT (user_id)
         DO UPDATE SET meta_json = EXCLUDED.meta_json, updated_at = NOW()
       `;

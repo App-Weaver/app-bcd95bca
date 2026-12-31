@@ -286,7 +286,10 @@ export function loadLocalMeta(): MetaProgress {
 export function saveLocalMeta(meta: MetaProgress): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(LOCAL_META_KEY, JSON.stringify(meta));
+    window.localStorage.setItem(
+      LOCAL_META_KEY,
+      JSON.stringify({ ...meta, balanceVersion: CURRENT_BALANCE_VERSION }),
+    );
   } catch {
     // ignore
   }
