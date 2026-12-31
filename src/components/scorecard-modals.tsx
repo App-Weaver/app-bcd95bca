@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Award, Check, Copy, Play, RotateCcw, Trophy } from "lucide-react";
+import { Award, Check, Compass, Copy, Play, RotateCcw, Sparkles, Trophy } from "lucide-react";
+import { STANDARD_COURSES } from "@/lib/game/courses";
 import {
   buildShareableGrid,
   getClosestUpcomingMilestone,
@@ -10,11 +11,14 @@ import {
 import { formatScoreVsPar, getHoleScoreLabel } from "@/lib/game/physics";
 import type {
   CourseDefinition,
+  CourseId,
   HoleScoreEntry,
   MetaProgress,
+  StandardCourseId,
 } from "@/lib/game/types";
 
 type BetweenHoleModalProps = {
+  courseName: string;
   holeNumber: number;
   holeName: string;
   par: number;
@@ -26,6 +30,7 @@ type BetweenHoleModalProps = {
 };
 
 export function BetweenHoleModal({
+  courseName,
   holeNumber,
   holeName,
   par,
@@ -54,7 +59,10 @@ export function BetweenHoleModal({
     >
       <div className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl animate-notice-in">
         <div className="text-center">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+            {courseName}
+          </p>
+          <p className="mt-0.5 text-xs font-bold uppercase tracking-wider text-slate-500">
             Hole {holeNumber} · {holeName}
           </p>
           <div
@@ -103,6 +111,7 @@ type FinalScorecardModalProps = {
   holeScores: HoleScoreEntry[];
   meta: MetaProgress;
   newlyUnlocked: BadgeDefinition[];
+  newlyUnlockedCourses: StandardCourseId[];
   signedIn: boolean;
   displayName: string;
   scoreSubmitted: boolean;
@@ -111,7 +120,8 @@ type FinalScorecardModalProps = {
   onSubmitLeaderboard: (name: string) => void;
   onOpenLeaderboard: () => void;
   onPlayAgain: () => void;
-  onSwitchCourse: () => void;
+  onOpenCourseSelect: () => void;
+  onPlayCourse: (courseId: CourseId) => void;
 };
 
 export function FinalScorecardModal({
@@ -119,6 +129,7 @@ export function FinalScorecardModal({
   holeScores,
   meta,
   newlyUnlocked,
+  newlyUnlockedCourses,
   signedIn,
   displayName,
   scoreSubmitted,
@@ -127,7 +138,8 @@ export function FinalScorecardModal({
   onSubmitLeaderboard,
   onOpenLeaderboard,
   onPlayAgain,
-  onSwitchCourse,
+  onOpenCourseSelect,
+  onPlayCourse,
 }: FinalScorecardModalProps) {
   const [nameInput, setNameInput] = useState(displayName);
   const [copied, setCopied] = useState(false);
@@ -228,6 +240,40 @@ export function FinalScorecardModal({
           </table>
         </div>
 
+        {/* Newly Unlocked Courses Celebration */}
+        {newlyUnlockedCourses.length > 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-4 rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3.5"
+          >
+            <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-900">
+              <Sparkles className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              New {newlyUnlockedCourses.length === 1 ? "Course" : "Courses"} Unlocked!
+            </div>
+            <p className="mt-1 text-xs font-medium text-emerald-900">
+              Shooting par or better on {course.name} opened{" "}
+              <span className="font-extrabold">
+                {newlyUnlockedCourses.map((id) => STANDARD_COURSES[id].name).join(" and ")}
+              </span>
+              .
+            </p>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {newlyUnlockedCourses.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onPlayCourse(id)}
+                  className="flex min-h-[36px] items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-extrabold text-white transition hover:bg-emerald-800 active:scale-95 focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:outline-none"
+                >
+                  <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                  Play {STANDARD_COURSES[id].name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Meta Loop: Newly unlocked badge or single closest upcoming milestone */}
         {newlyUnlocked.length > 0 ? (
           <div className="mt-4 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3">
@@ -262,7 +308,7 @@ export function FinalScorecardModal({
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-950">
               <Trophy className="h-4 w-4 text-emerald-700" />
-              {course.id === "daily-9" ? "Daily 9 Leaderboard" : "Pinecrest 9 Leaderboard"}
+              {course.name} Leaderboard
             </span>
             <button
               type="button"
@@ -311,7 +357,7 @@ export function FinalScorecardModal({
           )}
         </div>
 
-        {/* 1-Tap Play Again & Alternate Course */}
+        {/* 1-Tap Play Again & Course Select */}
         <div className="mt-5 flex gap-2">
           <button
             type="button"
@@ -323,10 +369,11 @@ export function FinalScorecardModal({
           </button>
           <button
             type="button"
-            onClick={onSwitchCourse}
-            className="flex h-12 items-center justify-center rounded-xl border border-stone-300 bg-white px-4 text-xs font-extrabold text-slate-700 transition hover:bg-stone-50 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:outline-none"
+            onClick={onOpenCourseSelect}
+            className="flex h-12 items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 text-xs font-extrabold text-slate-700 transition hover:bg-stone-50 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:outline-none"
           >
-            {course.id === "daily-9" ? "Play Pinecrest 9" : "Play Daily 9"}
+            <Compass className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+            Choose Course
           </button>
         </div>
       </div>

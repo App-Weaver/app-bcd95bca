@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession, getSessionUserIds } from "@/lib/auth/server";
 import { getSql } from "@/lib/db";
+import { isStandardCourseId, isValidCourseId } from "@/lib/game/courses";
 import { isValidDailyDateKey } from "@/lib/game/daily";
 import { ensureSchema, sanitizeDisplayName, sanitizeGuestId } from "@/lib/schema";
 
 export async function GET(req: NextRequest) {
   const mode = req.nextUrl.searchParams.get("mode") === "daily" ? "daily" : "all-time";
+  const courseParam = req.nextUrl.searchParams.get("courseId");
+  const standardCourseId = isStandardCourseId(courseParam) ? courseParam : "pinecrest-9";
   const dateParam = req.nextUrl.searchParams.get("date") ?? "";
   const guestId = sanitizeGuestId(req.nextUrl.searchParams.get("guestId"));
 
@@ -46,7 +49,7 @@ export async function GET(req: NextRequest) {
               id, user_id, guest_id, display_name, course_id, daily_date,
               total_strokes, total_par, score_vs_par, completed_at
             FROM discards_rounds
-            WHERE course_id = 'pinecrest-9'
+            WHERE course_id = ${standardCourseId}
             ORDER BY COALESCE(user_id, guest_id, id), score_vs_par ASC, total_strokes ASC, completed_at ASC
           `;
 
@@ -113,7 +116,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
 
-  const courseId = body.courseId === "daily-9" ? "daily-9" : "pinecrest-9";
+  const courseId = isValidCourseId(body.courseId) ? body.courseId : "pinecrest-9";
   const dailyDate =
     courseId === "daily-9" && typeof body.dailyDate === "string"
       ? body.dailyDate.trim()

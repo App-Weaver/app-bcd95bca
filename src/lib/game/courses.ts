@@ -1,5 +1,20 @@
+import {
+  GRANITE_PEAK_HOLES,
+  MEADOWBROOK_HOLES,
+  SALTWIND_BLUFFS_HOLES,
+  WHISPERING_WOODS_HOLES,
+} from "./courses-extra";
 import { createSeededRng, getLocalDateKey } from "./daily";
-import type { CourseDefinition, CourseId, HoleDefinition, Point, Polygon, TreeObstacle } from "./types";
+import type {
+  CourseDefinition,
+  CourseId,
+  HoleDefinition,
+  MetaProgress,
+  Point,
+  Polygon,
+  StandardCourseId,
+  TreeObstacle,
+} from "./types";
 
 function rectPoly(x: number, y: number, w: number, h: number): Polygon {
   return [
@@ -448,25 +463,201 @@ function buildDailyHoles(dateKey: string): HoleDefinition[] {
   });
 }
 
+export const STANDARD_COURSE_IDS: StandardCourseId[] = [
+  "pinecrest-9",
+  "meadowbrook-9",
+  "whispering-woods-9",
+  "saltwind-bluffs-9",
+  "granite-peak-9",
+];
+
+export const ALL_COURSE_IDS: CourseId[] = [...STANDARD_COURSE_IDS, "daily-9"];
+
+export function isStandardCourseId(value: unknown): value is StandardCourseId {
+  return typeof value === "string" && (STANDARD_COURSE_IDS as string[]).includes(value);
+}
+
+export function isValidCourseId(value: unknown): value is CourseId {
+  return typeof value === "string" && (ALL_COURSE_IDS as string[]).includes(value);
+}
+
+export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
+  "pinecrest-9": {
+    id: "pinecrest-9",
+    name: "Pinecrest 9",
+    shortName: "Pinecrest",
+    subtitle: "Classic Woodland · Par 33",
+    theme: "Classic Woodland",
+    difficulty: "Standard",
+    description: "Balanced woodland opener with doglegs, a creek crossing, an island green, and a par-5 finale.",
+    holes: PINECREST_HOLES,
+  },
+  "meadowbrook-9": {
+    id: "meadowbrook-9",
+    name: "Meadowbrook Park",
+    shortName: "Meadowbrook",
+    subtitle: "Open Parkland · Par 31",
+    theme: "Open Parkland",
+    difficulty: "Friendly",
+    description: "Wide sweeping park fairways, gentle breezes, open oak groves, and scenic duck ponds.",
+    holes: MEADOWBROOK_HOLES,
+  },
+  "whispering-woods-9": {
+    id: "whispering-woods-9",
+    name: "Whispering Woods",
+    shortName: "Woods",
+    subtitle: "Technical Woods · Par 32",
+    theme: "Technical Woods",
+    difficulty: "Challenging",
+    description: "Tight cedar tunnels, split timber lanes, and sharp doglegs where shot shape rules.",
+    holes: WHISPERING_WOODS_HOLES,
+  },
+  "saltwind-bluffs-9": {
+    id: "saltwind-bluffs-9",
+    name: "Saltwind Bluffs",
+    shortName: "Saltwind",
+    subtitle: "Coastal Bluffs · Par 33",
+    theme: "Coastal Bluffs",
+    difficulty: "Tough",
+    description: "Stiff 11–16 mph sea winds, ocean cliff water OB, tidal cove carries, and a jetty island.",
+    holes: SALTWIND_BLUFFS_HOLES,
+  },
+  "granite-peak-9": {
+    id: "granite-peak-9",
+    name: "Granite Peak",
+    shortName: "Granite Peak",
+    subtitle: "Championship · Par 36",
+    theme: "Championship",
+    difficulty: "Pro",
+    description: "Long par-4 and par-5 alpine gauntlets with twin water carries, narrow landing zones, and mountain gusts.",
+    holes: GRANITE_PEAK_HOLES,
+  },
+};
+
 export function getCourse(courseId: CourseId, dailyDate?: string): CourseDefinition {
   if (courseId === "daily-9") {
     const dateKey = dailyDate || getLocalDateKey();
     return {
       id: "daily-9",
       name: "Daily 9",
+      shortName: "Daily",
       subtitle: `Seeded Challenge · ${dateKey}`,
+      theme: "Daily Challenge",
+      difficulty: "Standard",
+      description: "Today's seeded 9-hole layout with mirrored fairways and fresh wind conditions.",
       dailyDate: dateKey,
       holes: buildDailyHoles(dateKey),
     };
   }
-  return {
-    id: "pinecrest-9",
-    name: "Pinecrest 9",
-    subtitle: "Championship Woodland Course · Par 33",
-    holes: PINECREST_HOLES,
-  };
+  return STANDARD_COURSES[courseId] ?? STANDARD_COURSES["pinecrest-9"];
+}
+
+export function getCourseName(courseId: CourseId, dailyDate?: string | null): string {
+  if (courseId === "daily-9") {
+    return dailyDate ? `Daily 9 (${dailyDate})` : "Daily 9";
+  }
+  return STANDARD_COURSES[courseId]?.name ?? "Pinecrest 9";
 }
 
 export function getCourseTotalPar(course: CourseDefinition): number {
   return course.holes.reduce((sum, h) => sum + h.par, 0);
+}
+
+export function getBestCourseVsPar(meta: MetaProgress, courseId: CourseId): number | null {
+  const fromMap = meta.bestCourseVsPar?.[courseId];
+  if (typeof fromMap === "number") return fromMap;
+  if (courseId === "pinecrest-9") return meta.bestPinecrestVsPar ?? null;
+  if (courseId === "daily-9") return meta.bestDailyVsPar ?? null;
+  return null;
+}
+
+export function getBestCourseStrokes(meta: MetaProgress, courseId: CourseId): number | null {
+  const fromMap = meta.bestCourseStrokes?.[courseId];
+  if (typeof fromMap === "number") return fromMap;
+  const vsPar = getBestCourseVsPar(meta, courseId);
+  if (vsPar === null) return null;
+  return getCourseTotalPar(getCourse(courseId)) + vsPar;
+}
+
+export function hasMetParOnCourse(meta: MetaProgress, courseId: StandardCourseId): boolean {
+  const best = getBestCourseVsPar(meta, courseId);
+  return best !== null && best <= 0;
+}
+
+const INTERMEDIATE_NEW_COURSES: StandardCourseId[] = [
+  "meadowbrook-9",
+  "whispering-woods-9",
+  "saltwind-bluffs-9",
+];
+
+export type CourseUnlockStatus = {
+  unlocked: boolean;
+  parMet: boolean;
+  bestVsPar: number | null;
+  bestStrokes: number | null;
+  requirementText: string;
+  progressText?: string;
+};
+
+export function getCourseUnlockStatus(
+  courseId: StandardCourseId,
+  meta: MetaProgress,
+): CourseUnlockStatus {
+  const bestVsPar = getBestCourseVsPar(meta, courseId);
+  const bestStrokes = getBestCourseStrokes(meta, courseId);
+  const parMet = bestVsPar !== null && bestVsPar <= 0;
+  const persistedUnlocked = Array.isArray(meta.unlockedCourses)
+    ? meta.unlockedCourses.includes(courseId)
+    : false;
+
+  if (courseId === "pinecrest-9") {
+    return {
+      unlocked: true,
+      parMet,
+      bestVsPar,
+      bestStrokes,
+      requirementText: "Always available",
+    };
+  }
+
+  const pinecrestParMet = hasMetParOnCourse(meta, "pinecrest-9");
+  if (courseId === "meadowbrook-9" || courseId === "whispering-woods-9") {
+    return {
+      unlocked: persistedUnlocked || pinecrestParMet,
+      parMet,
+      bestVsPar,
+      bestStrokes,
+      requirementText: "Shoot par or better (E) on Pinecrest 9",
+    };
+  }
+
+  if (courseId === "saltwind-bluffs-9") {
+    const branchParMet =
+      hasMetParOnCourse(meta, "meadowbrook-9") || hasMetParOnCourse(meta, "whispering-woods-9");
+    return {
+      unlocked: persistedUnlocked || branchParMet,
+      parMet,
+      bestVsPar,
+      bestStrokes,
+      requirementText: "Shoot par or better (E) on Meadowbrook Park or Whispering Woods",
+    };
+  }
+
+  // granite-peak-9: unlocks once the player has shot par or better on any 2 of the 3 new courses
+  const newCoursesParMet = INTERMEDIATE_NEW_COURSES.filter((id) =>
+    hasMetParOnCourse(meta, id),
+  ).length;
+  return {
+    unlocked: persistedUnlocked || newCoursesParMet >= 2,
+    parMet,
+    bestVsPar,
+    bestStrokes,
+    requirementText:
+      "Shoot par or better (E) on any 2 of: Meadowbrook Park, Whispering Woods, Saltwind Bluffs",
+    progressText: `${Math.min(2, newCoursesParMet)}/2 completed`,
+  };
+}
+
+export function computeUnlockedCourses(meta: MetaProgress): StandardCourseId[] {
+  return STANDARD_COURSE_IDS.filter((id) => getCourseUnlockStatus(id, meta).unlocked);
 }

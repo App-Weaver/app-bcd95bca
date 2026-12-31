@@ -1,4 +1,16 @@
-import type { CourseId, HoleScoreEntry, MetaBadgeId, MetaProgress } from "./types";
+import {
+  ALL_COURSE_IDS,
+  computeUnlockedCourses,
+  getBestCourseVsPar,
+} from "./courses";
+import type {
+  CourseId,
+  HoleScoreEntry,
+  MetaBadgeId,
+  MetaProgress,
+  SavedRoundSummary,
+  StandardCourseId,
+} from "./types";
 
 export type BadgeDefinition = {
   id: MetaBadgeId;
@@ -43,10 +55,10 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
     title: "Under Par",
     description: "Finish a 9-hole round at -1 or better.",
     goalLabel: (m) => {
-      const best = Math.min(
-        m.bestPinecrestVsPar ?? 99,
-        m.bestDailyVsPar ?? 99,
+      const allBests = ALL_COURSE_IDS.map((id) => getBestCourseVsPar(m, id)).filter(
+        (v): v is number => v !== null,
       );
+      const best = allBests.length > 0 ? Math.min(...allBests) : 99;
       if (best <= -1) return { current: 1, target: 1, pct: 100 };
       const pct = best <= 4 ? Math.max(20, (5 - best) * 16) : 10;
       return { current: 0, target: 1, pct };
@@ -94,15 +106,129 @@ export function createEmptyMeta(): MetaProgress {
     dailyRoundsCompleted: 0,
     bestPinecrestVsPar: null,
     bestDailyVsPar: null,
+    bestCourseVsPar: {},
+    bestCourseStrokes: {},
+    unlockedCourses: ["pinecrest-9"],
     unlockedBadges: [],
   };
 }
 
+export function normalizeMeta(raw: Partial<MetaProgress> | null | undefined): MetaProgress {
+  const base = createEmptyMeta();
+  if (!raw) return base;
+  const bestCourseVsPar: Partial<Record<CourseId, number>> = { ...(raw.bestCourseVsPar ?? {}) };
+  if (typeof raw.bestPinecrestVsPar === "number") {
+    const cur = bestCourseVsPar["pinecrest-9"];
+    bestCourseVsPar["pinecrest-9"] =
+      typeof cur === "number" ? Math.min(cur, raw.bestPinecrestVsPar) : raw.bestPinecrestVsPar;
+  }
+  if (typeof raw.bestDailyVsPar === "number") {
+    const cur = bestCourseVsPar["daily-9"];
+    bestCourseVsPar["daily-9"] =
+      typeof cur === "number" ? Math.min(cur, raw.bestDailyVsPar) : raw.bestDailyVsPar;
+  }
+
+  const normalized: MetaProgress = {
+    ...base,
+    ...raw,
+    bestPinecrestVsPar: bestCourseVsPar["pinecrest-9"] ?? raw.bestPinecrestVsPar ?? null,
+    bestDailyVsPar: bestCourseVsPar["daily-9"] ?? raw.bestDailyVsPar ?? null,
+    bestCourseVsPar,
+    bestCourseStrokes: { ...(raw.bestCourseStrokes ?? {}) },
+    unlockedCourses: Array.isArray(raw.unlockedCourses)
+      ? Array.from(new Set<StandardCourseId>(["pinecrest-9", ...raw.unlockedCourses]))
+      : ["pinecrest-9"],
+    unlockedBadges: Array.isArray(raw.unlockedBadges) ? Array.from(new Set(raw.unlockedBadges)) : [],
+  };
+
+  normalized.unlockedCourses = computeUnlockedCourses(normalized);
+  return normalized;
+}
+
+export function mergeMetaProgress(
+  localRaw: MetaProgress,
+  cloudRaw: MetaProgress | null | undefined,
+): MetaProgress {
+  const local = normalizeMeta(localRaw);
+  if (!cloudRaw) return local;
+  const cloud = normalizeMeta(cloudRaw);
+
+  const bestCourseVsPar: Partial<Record<CourseId, number>> = {};
+  const bestCourseStrokes: Partial<Record<CourseId, number>> = {};
+  for (const id of ALL_COURSE_IDS) {
+    const lv = local.bestCourseVsPar?.[id];
+    const cv = cloud.bestCourseVsPar?.[id];
+    if (typeof lv === "number" && typeof cv === "number") {
+      bestCourseVsPar[id] = Math.min(lv, cv);
+    } else if (typeof lv === "number") {
+      bestCourseVsPar[id] = lv;
+    } else if (typeof cv === "number") {
+      bestCourseVsPar[id] = cv;
+    }
+
+    const ls = local.bestCourseStrokes?.[id];
+    const cs = cloud.bestCourseStrokes?.[id];
+    if (typeof ls === "number" && typeof cs === "number") {
+      bestCourseStrokes[id] = Math.min(ls, cs);
+    } else if (typeof ls === "number") {
+      bestCourseStrokes[id] = ls;
+    } else if (typeof cs === "number") {
+      bestCourseStrokes[id] = cs;
+    }
+  }
+
+  const merged: MetaProgress = {
+    roundsCompleted: Math.max(local.roundsCompleted, cloud.roundsCompleted),
+    birdiesOrBetter: Math.max(local.birdiesOrBetter, cloud.birdiesOrBetter),
+    aces: Math.max(local.aces, cloud.aces),
+    cleanRounds: Math.max(local.cleanRounds, cloud.cleanRounds),
+    dailyRoundsCompleted: Math.max(local.dailyRoundsCompleted, cloud.dailyRoundsCompleted),
+    bestPinecrestVsPar: bestCourseVsPar["pinecrest-9"] ?? null,
+    bestDailyVsPar: bestCourseVsPar["daily-9"] ?? null,
+    bestCourseVsPar,
+    bestCourseStrokes,
+    unlockedCourses: Array.from(
+      new Set<StandardCourseId>([
+        "pinecrest-9",
+        ...(local.unlockedCourses ?? []),
+        ...(cloud.unlockedCourses ?? []),
+      ]),
+    ),
+    unlockedBadges: Array.from(new Set([...local.unlockedBadges, ...cloud.unlockedBadges])),
+  };
+
+  merged.unlockedCourses = computeUnlockedCourses(merged);
+  return merged;
+}
+
+export function mergeRoundHistory(
+  local: SavedRoundSummary[],
+  cloud: SavedRoundSummary[],
+): SavedRoundSummary[] {
+  const byId = new Map<string, SavedRoundSummary>();
+  for (const item of [...cloud, ...local]) {
+    if (!item || !item.id) continue;
+    if (!byId.has(item.id)) {
+      byId.set(item.id, item);
+    }
+  }
+  return Array.from(byId.values())
+    .sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime())
+    .slice(0, 40);
+}
+
 export function applyCompletedRoundToMeta(
-  prev: MetaProgress,
+  prevRaw: MetaProgress,
   courseId: CourseId,
   holeScores: HoleScoreEntry[],
-): { next: MetaProgress; newlyUnlocked: BadgeDefinition[] } {
+): {
+  next: MetaProgress;
+  newlyUnlocked: BadgeDefinition[];
+  newlyUnlockedCourses: StandardCourseId[];
+} {
+  const prev = normalizeMeta(prevRaw);
+  const prevUnlockedSet = new Set<StandardCourseId>(computeUnlockedCourses(prev));
+
   const birdiesInRound = holeScores.filter((h) => h.strokes < h.par).length;
   const acesInRound = holeScores.filter((h) => h.strokes === 1).length;
   const totalOb = holeScores.reduce((s, h) => s + h.obCount, 0);
@@ -110,26 +236,35 @@ export function applyCompletedRoundToMeta(
   const totalPar = holeScores.reduce((s, h) => s + h.par, 0);
   const vsPar = totalStrokes - totalPar;
 
+  const nextBestVsPar: Partial<Record<CourseId, number>> = { ...(prev.bestCourseVsPar ?? {}) };
+  const prevCourseVsPar = nextBestVsPar[courseId];
+  nextBestVsPar[courseId] =
+    typeof prevCourseVsPar === "number" ? Math.min(prevCourseVsPar, vsPar) : vsPar;
+
+  const nextBestStrokes: Partial<Record<CourseId, number>> = { ...(prev.bestCourseStrokes ?? {}) };
+  const prevCourseStrokes = nextBestStrokes[courseId];
+  nextBestStrokes[courseId] =
+    typeof prevCourseStrokes === "number"
+      ? Math.min(prevCourseStrokes, totalStrokes)
+      : totalStrokes;
+
   const next: MetaProgress = {
     roundsCompleted: prev.roundsCompleted + 1,
     birdiesOrBetter: prev.birdiesOrBetter + birdiesInRound,
     aces: prev.aces + acesInRound,
     cleanRounds: prev.cleanRounds + (totalOb === 0 ? 1 : 0),
     dailyRoundsCompleted: prev.dailyRoundsCompleted + (courseId === "daily-9" ? 1 : 0),
-    bestPinecrestVsPar:
-      courseId === "pinecrest-9"
-        ? prev.bestPinecrestVsPar === null
-          ? vsPar
-          : Math.min(prev.bestPinecrestVsPar, vsPar)
-        : prev.bestPinecrestVsPar,
-    bestDailyVsPar:
-      courseId === "daily-9"
-        ? prev.bestDailyVsPar === null
-          ? vsPar
-          : Math.min(prev.bestDailyVsPar, vsPar)
-        : prev.bestDailyVsPar,
+    bestPinecrestVsPar: nextBestVsPar["pinecrest-9"] ?? prev.bestPinecrestVsPar,
+    bestDailyVsPar: nextBestVsPar["daily-9"] ?? prev.bestDailyVsPar,
+    bestCourseVsPar: nextBestVsPar,
+    bestCourseStrokes: nextBestStrokes,
+    unlockedCourses: [...(prev.unlockedCourses ?? ["pinecrest-9"])],
     unlockedBadges: [...prev.unlockedBadges],
   };
+
+  const nextUnlocked = computeUnlockedCourses(next);
+  next.unlockedCourses = nextUnlocked;
+  const newlyUnlockedCourses = nextUnlocked.filter((id) => !prevUnlockedSet.has(id));
 
   const newlyUnlocked: BadgeDefinition[] = [];
   for (const def of BADGE_DEFINITIONS) {
@@ -139,7 +274,7 @@ export function applyCompletedRoundToMeta(
     }
   }
 
-  return { next, newlyUnlocked };
+  return { next, newlyUnlocked, newlyUnlockedCourses };
 }
 
 export function getClosestUpcomingMilestone(

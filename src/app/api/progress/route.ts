@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession, getSessionUserIds } from "@/lib/auth/server";
 import { getSql } from "@/lib/db";
+import { isValidCourseId } from "@/lib/game/courses";
 import { ensureSchema } from "@/lib/schema";
 
 export async function GET() {
@@ -90,7 +91,9 @@ export async function POST(req: NextRequest) {
 
   try {
     if (body.activeRound) {
-      const courseId = body.activeRound.courseId === "daily-9" ? "daily-9" : "pinecrest-9";
+      const courseId = isValidCourseId(body.activeRound.courseId)
+        ? body.activeRound.courseId
+        : "pinecrest-9";
       const dailyDate =
         typeof body.activeRound.dailyDate === "string" ? body.activeRound.dailyDate : null;
       await sql`

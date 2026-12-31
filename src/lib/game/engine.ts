@@ -1,9 +1,9 @@
 import { createInitialDeck, drawUpToHandSize } from "./cards";
-import { getCourse } from "./courses";
+import { getCourse, isValidCourseId } from "./courses";
 import { createSeededRng, getLocalDateKey } from "./daily";
 import { angleBetween } from "./physics";
 import type { CourseId, HoleScoreEntry, MetaProgress, RoundState, SavedRoundSummary } from "./types";
-import { createEmptyMeta } from "./meta";
+import { createEmptyMeta, normalizeMeta } from "./meta";
 
 export function createNewRound(courseId: CourseId, dailyDate?: string): RoundState {
   const dateKey = courseId === "daily-9" ? dailyDate || getLocalDateKey() : undefined;
@@ -174,7 +174,12 @@ export function saveGuestDisplayName(name: string): void {
 export function isValidSharedDeckRound(raw: unknown): raw is RoundState {
   if (!raw || typeof raw !== "object") return false;
   const candidate = raw as Partial<RoundState>;
-  if (!candidate.courseId || !Array.isArray(candidate.hand) || !Array.isArray(candidate.deck) || !Array.isArray(candidate.discard)) {
+  if (
+    !isValidCourseId(candidate.courseId) ||
+    !Array.isArray(candidate.hand) ||
+    !Array.isArray(candidate.deck) ||
+    !Array.isArray(candidate.discard)
+  ) {
     return false;
   }
   const allCards = [...candidate.hand, ...candidate.deck, ...candidate.discard];
@@ -240,11 +245,7 @@ export function loadLocalMeta(): MetaProgress {
     const raw = window.localStorage.getItem(LOCAL_META_KEY);
     if (!raw) return createEmptyMeta();
     const parsed = JSON.parse(raw) as Partial<MetaProgress>;
-    return {
-      ...createEmptyMeta(),
-      ...parsed,
-      unlockedBadges: Array.isArray(parsed.unlockedBadges) ? parsed.unlockedBadges : [],
-    };
+    return normalizeMeta(parsed);
   } catch {
     return createEmptyMeta();
   }

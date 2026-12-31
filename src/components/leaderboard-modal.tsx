@@ -2,15 +2,28 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Award, Calendar, Check, History, LogIn, Trophy, User, X } from "lucide-react";
+import { Award, Calendar, Check, CheckCircle2, History, LogIn, Trophy, User, X } from "lucide-react";
 import { SignOutButton } from "@/components/sign-out-button";
+import {
+  getBestCourseStrokes,
+  getBestCourseVsPar,
+  getCourseName,
+  STANDARD_COURSE_IDS,
+  STANDARD_COURSES,
+} from "@/lib/game/courses";
 import { BADGE_DEFINITIONS } from "@/lib/game/meta";
 import { formatScoreVsPar } from "@/lib/game/physics";
-import type { LeaderboardEntry, MetaProgress, SavedRoundSummary } from "@/lib/game/types";
+import type {
+  LeaderboardEntry,
+  MetaProgress,
+  SavedRoundSummary,
+  StandardCourseId,
+} from "@/lib/game/types";
 
 type LeaderboardModalProps = {
   open: boolean;
   initialTab?: "daily" | "all-time" | "history";
+  initialCourseId?: StandardCourseId;
   localDateKey: string;
   guestId: string;
   signedIn: boolean;
@@ -25,6 +38,7 @@ type LeaderboardModalProps = {
 export function LeaderboardModal({
   open,
   initialTab = "daily",
+  initialCourseId = "pinecrest-9",
   localDateKey,
   guestId,
   signedIn,
@@ -36,6 +50,7 @@ export function LeaderboardModal({
   onClose,
 }: LeaderboardModalProps) {
   const [tab, setTab] = useState<"daily" | "all-time" | "history">(initialTab);
+  const [selectedCourseId, setSelectedCourseId] = useState<StandardCourseId>(initialCourseId);
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [fetchedKey, setFetchedKey] = useState<string>("");
   const [dbConfigured, setDbConfigured] = useState(true);
@@ -45,7 +60,10 @@ export function LeaderboardModal({
   const [savingName, setSavingName] = useState(false);
   const [nameStatus, setNameStatus] = useState<string | null>(null);
 
-  const requestKey = open && tab !== "history" ? `${tab}:${localDateKey}:${guestId}` : "";
+  const requestKey =
+    open && tab !== "history"
+      ? `${tab}:${tab === "daily" ? localDateKey : selectedCourseId}:${guestId}`
+      : "";
   const loading = Boolean(requestKey) && fetchedKey !== requestKey;
 
   useEffect(() => {
@@ -58,6 +76,8 @@ export function LeaderboardModal({
     });
     if (tab === "daily") {
       qs.set("date", localDateKey);
+    } else {
+      qs.set("courseId", selectedCourseId);
     }
 
     fetch(`/api/leaderboard?${qs.toString()}`)
@@ -79,7 +99,7 @@ export function LeaderboardModal({
     return () => {
       cancelled = true;
     };
-  }, [requestKey, tab, localDateKey, guestId]);
+  }, [requestKey, tab, localDateKey, selectedCourseId, guestId]);
 
   if (!open) return null;
 
@@ -129,12 +149,8 @@ export function LeaderboardModal({
     }
   };
 
-  const bestPinecrest = history
-    .filter((r) => r.courseId === "pinecrest-9")
-    .sort((a, b) => a.scoreVsPar - b.scoreVsPar)[0];
-  const bestDaily = history
-    .filter((r) => r.courseId === "daily-9")
-    .sort((a, b) => a.scoreVsPar - b.scoreVsPar)[0];
+  const dailyBestVsPar = getBestCourseVsPar(meta, "daily-9");
+  const dailyBestStrokes = getBestCourseStrokes(meta, "daily-9");
 
   return (
     <div
@@ -232,7 +248,7 @@ export function LeaderboardModal({
             }`}
           >
             <Trophy className="h-3.5 w-3.5" />
-            Pinecrest 9
+            Courses
           </button>
           <button
             type="button"
@@ -252,10 +268,27 @@ export function LeaderboardModal({
         <div className="flex-1 overflow-y-auto p-4">
           {tab !== "history" ? (
             <div>
-              {tab === "daily" && (
+              {tab === "daily" ? (
                 <p className="mb-2.5 text-xs text-slate-500">
                   Local Daily Challenge for <strong className="text-slate-800">{localDateKey}</strong> (resets at 12:00 AM local time).
                 </p>
+              ) : (
+                <div className="mb-3 flex flex-wrap gap-1.5">
+                  {STANDARD_COURSE_IDS.map((cid) => (
+                    <button
+                      key={cid}
+                      type="button"
+                      onClick={() => setSelectedCourseId(cid)}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:outline-none ${
+                        selectedCourseId === cid
+                          ? "border-emerald-700 bg-emerald-700 text-white"
+                          : "border-stone-200 bg-stone-50 text-slate-700 hover:bg-stone-100"
+                      }`}
+                    >
+                      {STANDARD_COURSES[cid].shortName}
+                    </button>
+                  ))}
+                </div>
               )}
               {!dbConfigured ? (
                 <p className="rounded-xl bg-stone-50 p-4 text-center text-xs text-slate-500">
@@ -322,26 +355,49 @@ export function LeaderboardModal({
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Best Scores */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
-                  <div className="text-[10px] font-bold uppercase text-slate-500">
-                    Best Pinecrest 9
-                  </div>
-                  <div className="mt-0.5 text-lg font-black text-emerald-800">
-                    {bestPinecrest
-                      ? `${bestPinecrest.totalStrokes} (${formatScoreVsPar(bestPinecrest.scoreVsPar)})`
-                      : "—"}
-                  </div>
-                </div>
-                <div className="rounded-xl border border-stone-200 bg-stone-50 p-3">
-                  <div className="text-[10px] font-bold uppercase text-slate-500">
-                    Best Daily 9
-                  </div>
-                  <div className="mt-0.5 text-lg font-black text-emerald-800">
-                    {bestDaily
-                      ? `${bestDaily.totalStrokes} (${formatScoreVsPar(bestDaily.scoreVsPar)})`
-                      : "—"}
+              {/* Per-Course Best Scores */}
+              <div>
+                <h3 className="mb-2 text-xs font-extrabold uppercase tracking-wider text-slate-600">
+                  Best Scores by Course
+                </h3>
+                <div className="grid grid-cols-2 gap-2">
+                  {STANDARD_COURSE_IDS.map((cid) => {
+                    const vsPar = getBestCourseVsPar(meta, cid);
+                    const strokes = getBestCourseStrokes(meta, cid);
+                    const parMet = vsPar !== null && vsPar <= 0;
+                    return (
+                      <div
+                        key={cid}
+                        className={`rounded-xl border p-2.5 ${
+                          parMet
+                            ? "border-emerald-200 bg-emerald-50/50"
+                            : "border-stone-200 bg-stone-50"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 text-[10px] font-bold uppercase text-slate-500">
+                          <span className="truncate">{STANDARD_COURSES[cid].name}</span>
+                          {parMet && (
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 shrink-0 text-emerald-600"
+                              aria-label="Par or better met"
+                            />
+                          )}
+                        </div>
+                        <div className="mt-0.5 text-sm font-black text-emerald-800">
+                          {vsPar !== null && strokes !== null
+                            ? `${strokes} (${formatScoreVsPar(vsPar)})`
+                            : "—"}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="rounded-xl border border-stone-200 bg-stone-50 p-2.5">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Daily 9</div>
+                    <div className="mt-0.5 text-sm font-black text-emerald-800">
+                      {dailyBestVsPar !== null && dailyBestStrokes !== null
+                        ? `${dailyBestStrokes} (${formatScoreVsPar(dailyBestVsPar)})`
+                        : "—"}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -408,7 +464,7 @@ export function LeaderboardModal({
                       >
                         <div>
                           <span className="font-bold text-slate-900">
-                            {r.courseId === "daily-9" ? `Daily 9 (${r.dailyDate})` : "Pinecrest 9"}
+                            {getCourseName(r.courseId, r.dailyDate)}
                           </span>
                           <span className="ml-2 text-[11px] text-slate-400">
                             {new Date(r.completedAt).toLocaleDateString()}

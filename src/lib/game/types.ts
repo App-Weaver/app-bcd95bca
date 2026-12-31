@@ -41,12 +41,25 @@ export type HoleDefinition = {
   tip: string;
 };
 
-export type CourseId = "pinecrest-9" | "daily-9";
+export type StandardCourseId =
+  | "pinecrest-9"
+  | "meadowbrook-9"
+  | "whispering-woods-9"
+  | "saltwind-bluffs-9"
+  | "granite-peak-9";
+
+export type CourseId = StandardCourseId | "daily-9";
+
+export type CourseDifficulty = "Friendly" | "Standard" | "Challenging" | "Tough" | "Pro";
 
 export type CourseDefinition = {
   id: CourseId;
   name: string;
+  shortName: string;
   subtitle: string;
+  theme: string;
+  difficulty: CourseDifficulty;
+  description: string;
   dailyDate?: string;
   holes: HoleDefinition[];
 };
@@ -226,6 +239,9 @@ export type MetaProgress = {
   dailyRoundsCompleted: number;
   bestPinecrestVsPar: number | null;
   bestDailyVsPar: number | null;
+  bestCourseVsPar?: Partial<Record<CourseId, number>>;
+  bestCourseStrokes?: Partial<Record<CourseId, number>>;
+  unlockedCourses?: StandardCourseId[];
   unlockedBadges: MetaBadgeId[];
 };
 

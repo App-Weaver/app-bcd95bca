@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar,
   ClipboardList,
+  Compass,
   Flag,
   Navigation,
   RotateCcw,
@@ -13,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { ControlDeck } from "@/components/control-deck";
+import { CourseSelectScreen } from "@/components/course-select-screen";
 import { HoleMap } from "@/components/hole-map";
 import { LeaderboardModal } from "@/components/leaderboard-modal";
 import { BetweenHoleModal, FinalScorecardModal } from "@/components/scorecard-modals";
@@ -25,7 +27,7 @@ import {
   setMuted,
 } from "@/lib/game/audio";
 import { drawUpToHandSize } from "@/lib/game/cards";
-import { getCourse } from "@/lib/game/courses";
+import { getCourse, getCourseName } from "@/lib/game/courses";
 import { getLocalDateKey, msUntilLocalMidnight } from "@/lib/game/daily";
 import {
   advanceToHole,
@@ -47,6 +49,8 @@ import {
 import {
   applyCompletedRoundToMeta,
   createEmptyMeta,
+  mergeMetaProgress,
+  mergeRoundHistory,
   type BadgeDefinition,
 } from "@/lib/game/meta";
 import {
@@ -63,6 +67,7 @@ import type {
   ResolvedThrow,
   RoundState,
   SavedRoundSummary,
+  StandardCourseId,
 } from "@/lib/game/types";
 import { createHubBridge } from "@/lib/hub-bridge";
 
@@ -70,9 +75,11 @@ type ConfirmAction =
   | { kind: "restart_hole" }
   | { kind: "restart_round" }
   | { kind: "forfeit_round" }
+  | { kind: "open_course_select" }
   | { kind: "switch_course"; target: CourseId };
 
 export function DiscardsGame() {
+  const [screen, setScreen] = useState<"select" | "play">("select");
   const [localDateKey, setLocalDateKey] = useState<string>(() => getLocalDateKey());
   const [round, setRound] = useState<RoundState>(() => createNewRound("pinecrest-9"));
   const [animatingThrow, setAnimatingThrow] = useState<ResolvedThrow | null>(null);
@@ -92,6 +99,7 @@ export function DiscardsGame() {
   const [history, setHistory] = useState<SavedRoundSummary[]>([]);
   const [meta, setMeta] = useState<MetaProgress>(() => createEmptyMeta());
   const [newlyUnlocked, setNewlyUnlocked] = useState<BadgeDefinition[]>([]);
+  const [newlyUnlockedCourses, setNewlyUnlockedCourses] = useState<StandardCourseId[]>([]);
   const [resumableRound, setResumableRound] = useState<RoundState | null>(null);
 
   // Modals & UI drawers
@@ -136,8 +144,10 @@ export function DiscardsGame() {
       const localName = loadGuestDisplayName();
       if (localName) setDisplayName(localName);
 
-      setHistory(loadLocalHistory());
-      setMeta(loadLocalMeta());
+      const localHistory = loadLocalHistory();
+      const localMeta = loadLocalMeta();
+      setHistory(localHistory);
+      setMeta(localMeta);
 
       const localActive = loadLocalActiveRound();
       if (
@@ -169,15 +179,28 @@ export function DiscardsGame() {
           meta?: MetaProgress | null;
         };
         if (!active || !prog) return;
-        if (Array.isArray(prog.history) && prog.history.length > 0) {
-          setHistory(prog.history);
-          saveLocalHistory(prog.history);
+
+        // Carry over local browser unlocks, best scores, and round history onto the signed-in account
+        const mergedHistory = mergeRoundHistory(
+          localHistory,
+          Array.isArray(prog.history) ? prog.history : [],
+        );
+        setHistory(mergedHistory);
+        saveLocalHistory(mergedHistory);
+
+        const mergedMeta = mergeMetaProgress(localMeta, prog.meta);
+        setMeta(mergedMeta);
+        saveLocalMeta(mergedMeta);
+
+        // Sync merged meta back to the server so guest unlocks carry over to the account
+        if (JSON.stringify(mergedMeta) !== JSON.stringify(prog.meta ?? null)) {
+          void fetch("/api/progress", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ meta: mergedMeta }),
+          }).catch(() => {});
         }
-        if (prog.meta) {
-          const merged: MetaProgress = { ...createEmptyMeta(), ...prog.meta };
-          setMeta(merged);
-          saveLocalMeta(merged);
-        }
+
         if (
           prog.activeRound &&
           isValidSharedDeckRound(prog.activeRound) &&
@@ -490,13 +513,14 @@ export function DiscardsGame() {
       });
 
       setMeta((prev) => {
-        const { next, newlyUnlocked: unlocked } = applyCompletedRoundToMeta(
-          prev,
-          finalState.courseId,
-          finalState.holeScores,
-        );
+        const {
+          next,
+          newlyUnlocked: unlocked,
+          newlyUnlockedCourses: unlockedCourses,
+        } = applyCompletedRoundToMeta(prev, finalState.courseId, finalState.holeScores);
         saveLocalMeta(next);
         setNewlyUnlocked(unlocked);
+        setNewlyUnlockedCourses(unlockedCourses);
 
         if (signedIn) {
           void fetch("/api/progress", {
@@ -569,10 +593,12 @@ export function DiscardsGame() {
     (courseId: CourseId) => {
       const fresh = createNewRound(courseId, courseId === "daily-9" ? localDateKey : undefined);
       setRound(fresh);
+      setScreen("play");
       setAnimatingThrow(null);
       setStatusBanner(null);
       setCaddyMessage(null);
       setNewlyUnlocked([]);
+      setNewlyUnlockedCourses([]);
       setScoreSubmitted(false);
       setSubmitError(null);
       setDailyRolloverNotice(false);
@@ -582,20 +608,51 @@ export function DiscardsGame() {
     [localDateKey, persistActiveRound],
   );
 
+  const handleResumeSavedRound = useCallback(() => {
+    if (!resumableRound) return;
+    setRound(resumableRound);
+    setScreen("play");
+    setResumableRound(null);
+    setStatusBanner({
+      text: `Resumed ${getCourseName(resumableRound.courseId, resumableRound.dailyDate)} on Hole ${resumableRound.holeIndex + 1}.`,
+      tone: "neutral",
+    });
+  }, [resumableRound]);
+
   const handleConfirmAction = () => {
     if (!confirmAction) return;
     if (confirmAction.kind === "restart_hole") {
       const reset = restartCurrentHole(round);
       setRound(reset);
-      setStatusBanner({ text: `Restarted Hole ${currentHole.number}.`, tone: "neutral" });
+      setStatusBanner({
+        text: `Restarted Hole ${currentHole.number} on ${course.name}.`,
+        tone: "neutral",
+      });
       persistActiveRound(reset);
-    } else if (confirmAction.kind === "restart_round" || confirmAction.kind === "forfeit_round") {
+    } else if (confirmAction.kind === "restart_round") {
       startFreshRound(round.courseId);
+    } else if (confirmAction.kind === "forfeit_round") {
+      persistActiveRound(null);
+      setResumableRound(null);
+      setAnimatingThrow(null);
+      setStatusBanner(null);
+      setScreen("select");
+    } else if (confirmAction.kind === "open_course_select") {
+      setScreen("select");
     } else if (confirmAction.kind === "switch_course") {
       startFreshRound(confirmAction.target);
     }
     setConfirmAction(null);
     setMenuOpen(false);
+  };
+
+  const requestOpenCourseSelect = () => {
+    const hasProgress = round.holeIndex > 0 || round.holeStrokes > 0;
+    if (hasProgress && round.status !== "round_complete") {
+      setConfirmAction({ kind: "open_course_select" });
+    } else {
+      setScreen("select");
+    }
   };
 
   const requestCourseSwitch = (target: CourseId) => {
@@ -702,6 +759,7 @@ export function DiscardsGame() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
+        screen !== "play" ||
         e.defaultPrevented ||
         clubhouseOpen ||
         scorecardDrawerOpen ||
@@ -738,6 +796,7 @@ export function DiscardsGame() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    screen,
     clubhouseOpen,
     scorecardDrawerOpen,
     confirmAction,
@@ -768,6 +827,50 @@ export function DiscardsGame() {
         : round.currentSurface === "rough"
           ? { label: "ROUGH (-12%)", cls: "bg-amber-500/25 text-amber-200 border-amber-400/40" }
           : { label: "CHAINS", cls: "bg-amber-400/30 text-amber-200 border-amber-300/50" };
+
+  if (screen === "select") {
+    return (
+      <>
+        <CourseSelectScreen
+          meta={meta}
+          localDateKey={localDateKey}
+          resumableRound={resumableRound}
+          newlyUnlockedCourses={newlyUnlockedCourses}
+          signedIn={signedIn}
+          userEmail={userEmail}
+          onStartCourse={(cid) => startFreshRound(cid)}
+          onResumeRound={handleResumeSavedRound}
+          onDismissResumable={() => {
+            setResumableRound(null);
+            persistActiveRound(null);
+          }}
+          onOpenClubhouse={() => {
+            setClubhouseTab("all-time");
+            setClubhouseOpen(true);
+          }}
+        />
+        {clubhouseOpen && (
+          <LeaderboardModal
+            open={clubhouseOpen}
+            initialTab={clubhouseTab}
+            initialCourseId={round.courseId === "daily-9" ? "pinecrest-9" : round.courseId}
+            localDateKey={localDateKey}
+            guestId={guestId}
+            signedIn={signedIn}
+            userEmail={userEmail}
+            displayName={displayName}
+            history={history}
+            meta={meta}
+            onDisplayNameSaved={(newName) => {
+              setDisplayName(newName);
+              if (!signedIn) saveGuestDisplayName(newName);
+            }}
+            onClose={() => setClubhouseOpen(false)}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-emerald-950 text-slate-900">
@@ -804,27 +907,23 @@ export function DiscardsGame() {
             <div className="flex rounded-xl bg-white/10 p-0.5 text-[10px] font-bold sm:text-[11px]">
               <button
                 type="button"
-                onClick={() => requestCourseSwitch("pinecrest-9")}
-                className={`rounded-lg px-1.5 py-1 transition focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:px-2 ${
-                  round.courseId === "pinecrest-9"
-                    ? "bg-emerald-500 text-slate-950 shadow-xs"
-                    : "text-emerald-100 hover:text-white"
-                }`}
+                onClick={requestOpenCourseSelect}
+                title={`Current course: ${course.name} — tap to choose another course`}
+                className="flex items-center gap-1 rounded-lg bg-emerald-500 px-1.5 py-1 text-slate-950 shadow-xs transition hover:bg-emerald-400 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:px-2"
               >
-                Pinecrest
+                <Compass className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span className="max-w-[82px] truncate sm:max-w-[120px]">{course.shortName}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => requestCourseSwitch("daily-9")}
-                className={`flex items-center gap-0.5 rounded-lg px-1.5 py-1 transition focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:gap-1 sm:px-2 ${
-                  round.courseId === "daily-9"
-                    ? "bg-amber-400 text-emerald-950 shadow-xs"
-                    : "text-emerald-100 hover:text-white"
-                }`}
-              >
-                <Calendar className="h-3 w-3" />
-                Daily
-              </button>
+              {round.courseId !== "daily-9" && (
+                <button
+                  type="button"
+                  onClick={() => requestCourseSwitch("daily-9")}
+                  className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-emerald-100 transition hover:text-white focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none sm:gap-1 sm:px-2"
+                >
+                  <Calendar className="h-3 w-3" />
+                  Daily
+                </button>
+              )}
             </div>
           </div>
 
@@ -955,7 +1054,7 @@ export function DiscardsGame() {
         {resumableRound && (
           <div className="pointer-events-auto mx-auto flex w-full max-w-lg items-center justify-between gap-2 rounded-xl border border-amber-300/60 bg-amber-100/95 px-3 py-1.5 text-xs font-semibold text-amber-950 shadow-lg backdrop-blur-md">
             <span>
-              Unfinished {resumableRound.courseId === "daily-9" ? "Daily 9" : "Pinecrest 9"} round on
+              Unfinished {getCourseName(resumableRound.courseId, resumableRound.dailyDate)} round on
               Hole {resumableRound.holeIndex + 1}.
             </span>
             <div className="flex items-center gap-1.5">
@@ -1051,6 +1150,7 @@ export function DiscardsGame() {
       {/* Between-Hole Summary */}
       {round.status === "hole_complete" && (
         <BetweenHoleModal
+          courseName={course.name}
           holeNumber={currentHole.number}
           holeName={currentHole.name}
           par={currentHole.par}
@@ -1069,6 +1169,7 @@ export function DiscardsGame() {
           holeScores={round.holeScores}
           meta={meta}
           newlyUnlocked={newlyUnlocked}
+          newlyUnlockedCourses={newlyUnlockedCourses}
           signedIn={signedIn}
           displayName={displayName}
           scoreSubmitted={scoreSubmitted}
@@ -1080,9 +1181,8 @@ export function DiscardsGame() {
             setClubhouseOpen(true);
           }}
           onPlayAgain={() => startFreshRound(round.courseId)}
-          onSwitchCourse={() =>
-            startFreshRound(round.courseId === "daily-9" ? "pinecrest-9" : "daily-9")
-          }
+          onOpenCourseSelect={() => setScreen("select")}
+          onPlayCourse={(cid) => startFreshRound(cid)}
         />
       )}
 
@@ -1168,17 +1268,23 @@ export function DiscardsGame() {
           <div className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl animate-notice-in">
             <h2 className="text-base font-black text-slate-900">
               {confirmAction.kind === "restart_hole"
-                ? `Restart Hole ${currentHole.number}?`
+                ? `Restart Hole ${currentHole.number} on ${course.name}?`
                 : confirmAction.kind === "forfeit_round"
-                  ? "Forfeit Current Round?"
-                  : confirmAction.kind === "switch_course"
-                    ? `Switch to ${confirmAction.target === "daily-9" ? "Daily 9" : "Pinecrest 9"}?`
-                    : "Restart Full Round?"}
+                  ? `Forfeit ${course.name} Round?`
+                  : confirmAction.kind === "open_course_select"
+                    ? `Leave ${course.name} for Course Select?`
+                    : confirmAction.kind === "switch_course"
+                      ? `Switch from ${course.name} to ${getCourseName(confirmAction.target)}?`
+                      : `Restart Full Round on ${course.name}?`}
             </h2>
             <p className="mt-1.5 text-xs text-slate-600">
               {confirmAction.kind === "restart_hole"
-                ? "Your strokes on this hole will reset to 0 and your effect cards for this hole will refresh."
-                : "Your current round progress will be discarded and a fresh 9-hole round will start."}
+                ? `Your strokes on Hole ${currentHole.number} of ${course.name} will reset to 0.`
+                : confirmAction.kind === "open_course_select"
+                  ? `Your unfinished ${course.name} round stays saved so you can resume it from Course Select.`
+                  : confirmAction.kind === "forfeit_round"
+                    ? `Your current ${course.name} round progress will be discarded and you will return to Course Select.`
+                    : `Your current ${course.name} round progress will be discarded and a fresh 9-hole round will start.`}
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button
@@ -1205,6 +1311,7 @@ export function DiscardsGame() {
         <LeaderboardModal
           open={clubhouseOpen}
           initialTab={clubhouseTab}
+          initialCourseId={round.courseId === "daily-9" ? "pinecrest-9" : round.courseId}
           localDateKey={localDateKey}
           guestId={guestId}
           signedIn={signedIn}
