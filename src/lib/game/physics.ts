@@ -23,7 +23,7 @@ export function getBasketRadiusFt(balanceVersion: BalanceVersion = CURRENT_BALAN
 }
 
 export function getChainsCaptureBaseFt(balanceVersion: BalanceVersion = CURRENT_BALANCE_VERSION): number {
-  return balanceVersion >= 2 ? 8.5 : BASE_CHAINS_CAPTURE_FT;
+  return balanceVersion >= 2 ? 10.5 : BASE_CHAINS_CAPTURE_FT;
 }
 
 export function getPuttEngageDistFt(balanceVersion: BalanceVersion = CURRENT_BALANCE_VERSION): number {
@@ -590,16 +590,16 @@ export function computeShotPreview(
 
   let spread = card.variabilityFt;
   if (fromRough) spread *= 1.2;
-  const putterWindMult = balanceVersion >= 2 ? 0.72 : 0.35;
+  const putterWindMult = balanceVersion >= 2 ? 0.5 : 0.35;
   spread += effectiveWind.speedMph * (card.discType === "putter" ? putterWindMult : 0.85);
   if (effect?.kind === "laser_focus") spread *= 0.65;
   if (aimedNearBasket) {
-    const baseFloor = balanceVersion >= 2 ? 0.68 : 0.45;
+    const baseFloor = balanceVersion >= 2 ? 0.56 : 0.45;
     const spreadFloor =
       distToBasket < 30 ? Math.max(0.22, (distToBasket / 30) * baseFloor) : baseFloor;
     spread *= Math.max(spreadFloor, Math.min(1, distToBasket / Math.max(40, card.powerFt)));
-    if (balanceVersion >= 2 && distToBasket > 28) {
-      spread *= 1.15;
+    if (balanceVersion >= 2 && distToBasket > 60) {
+      spread *= 1.06;
     }
   }
 
@@ -674,9 +674,9 @@ export function computeShotPreview(
   let puttChancePct = 0;
   if (isPuttLine) {
     if (balanceVersion >= 2) {
-      const ratio = Math.max(0, 1 - landingToBasket / (captureRadius + spreadCrossFt));
-      const areaRatio = Math.min(1, (captureRadius * captureRadius) / Math.max(captureRadius * captureRadius, spreadAlongFt * spreadCrossFt * 0.72));
-      puttChancePct = Math.round(Math.min(92, Math.max(12, (0.2 + 0.8 * ratio) * Math.sqrt(areaRatio) * 100)));
+      const ratio = Math.max(0, 1 - landingToBasket / (captureRadius + spreadCrossFt * 1.1));
+      const areaRatio = Math.min(1, (captureRadius * captureRadius) / Math.max(captureRadius * captureRadius, spreadAlongFt * spreadCrossFt * 0.55));
+      puttChancePct = Math.round(Math.min(95, Math.max(15, (0.28 + 0.72 * ratio) * Math.sqrt(areaRatio) * 100)));
     } else {
       const ratio = Math.max(0, 1 - landingToBasket / (captureRadius + spreadCrossFt * 1.2));
       const spreadBonus = Math.min(1, captureRadius / Math.max(captureRadius, spreadAlongFt));
@@ -871,7 +871,7 @@ export function resolveThrow(
   // Check if the disc finishes or passes closely into chains
   const landedNearChains = holedOutOnSlide || dist(finalLanding, hole.basket) <= captureRadius;
   let passedThroughChains = false;
-  const passThroughScale = balanceVersion >= 2 ? 0.68 : 0.82;
+  const passThroughScale = balanceVersion >= 2 ? 0.78 : 0.82;
   if (card.canPutt && !hitTree) {
     const tailStart = Math.max(1, Math.floor(allPts.length * 0.65));
     for (let i = tailStart; i < allPts.length; i += 1) {
