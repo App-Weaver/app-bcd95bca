@@ -386,23 +386,23 @@ const EFFECT_SPECS: EffectSpec[] = [
   {
     kind: "extra_turn",
     name: "Extra Turn",
-    shortTag: "+65% Curve",
+    shortTag: "+180% Curve",
     badge: "Curve",
-    tooltip: "Amplifies your disc's natural turn and fade by 65% to bend deeper around curving fairways.",
+    tooltip: "Nearly triples your disc's natural turn and fade (+180%) to whip deeply around curving fairways.",
   },
   {
     kind: "hard_hyzer",
     name: "Sharp Hyzer",
-    shortTag: "+35ft Left",
+    shortTag: "+95ft Left",
     badge: "Curve",
-    tooltip: "Adds +35 ft of sharp left-curving hyzer hook to any throw to wrap around corners and trees.",
+    tooltip: "Adds +95 ft of dramatic left-curving hyzer hook to any throw to bend hard around corners and trees.",
   },
   {
     kind: "hard_anhyzer",
     name: "Deep Anhyzer",
-    shortTag: "+35ft Right",
+    shortTag: "+95ft Right",
     badge: "Curve",
-    tooltip: "Adds +35 ft of wide right-curving anhyzer turn to any throw to carve around doglegs.",
+    tooltip: "Adds +95 ft of sweeping right-curving anhyzer turn to any throw to carve wide around doglegs.",
   },
 ];
 

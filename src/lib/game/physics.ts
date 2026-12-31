@@ -139,14 +139,14 @@ export function getEffectiveCurveFt(
   if (!effect) return curveFt;
   if (effect.kind === "extra_turn") {
     if (Math.abs(curveFt) >= 8) {
-      curveFt *= 1.65;
+      curveFt *= 2.8;
     } else {
-      curveFt += curveFt < 0 ? -24 : 24;
+      curveFt += curveFt < 0 ? -75 : 75;
     }
   } else if (effect.kind === "hard_hyzer") {
-    curveFt += aimedNearBasket ? 14 : 35;
+    curveFt += aimedNearBasket ? 38 : 95;
   } else if (effect.kind === "hard_anhyzer") {
-    curveFt -= aimedNearBasket ? 14 : 35;
+    curveFt -= aimedNearBasket ? 38 : 95;
   }
   return curveFt;
 }
