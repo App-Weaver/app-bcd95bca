@@ -57,6 +57,7 @@ import {
 } from "@/lib/game/meta";
 import {
   angleBetween,
+  classifySurface,
   computeShotPreview,
   dist,
   formatScoreVsPar,
@@ -448,15 +449,18 @@ export function DiscardsGame() {
         : prev.obMarkers;
 
       const isOb = resolved.outcome === "water_ob" || resolved.outcome === "path_ob";
+      const obLieSurface = isOb ? classifySurface(resolved.nextDiscPos, hole) : null;
       const nextSurface = isOb
-        ? prev.currentSurface
+        ? obLieSurface === "fairway"
+          ? "fairway"
+          : "rough"
         : resolved.outcome === "chains"
           ? "chains"
           : resolved.outcome === "fairway"
             ? "fairway"
             : "rough";
 
-      const nextLastInBounds = isOb ? prev.lastInBoundsPos : resolved.nextDiscPos;
+      const nextLastInBounds = resolved.nextDiscPos;
       const nextAim = resolved.holedOut
         ? prev.aimAngleRad
         : angleBetween(resolved.nextDiscPos, hole.basket);

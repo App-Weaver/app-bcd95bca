@@ -77,6 +77,59 @@ export function classifySurface(pt: Point, hole: HoleDefinition): SurfaceKind {
   return "rough";
 }
 
+export function isInBoundsSurface(surface: SurfaceKind): boolean {
+  return surface !== "water_ob" && surface !== "path_ob";
+}
+
+/**
+ * Walks backwards along a throw's trajectory to find the last spot where the disc was in bounds.
+ * Pulls back slightly (~3 ft) onto safe ground when possible so the new lie doesn't clip the OB edge.
+ */
+export function findLastInBoundsPointOnPath(
+  pts: Point[],
+  hole: HoleDefinition,
+  fallback: Point,
+): Point {
+  const clampPt = (p: Point): Point => ({
+    x: Math.max(10, Math.min(hole.width - 10, p.x)),
+    y: Math.max(10, Math.min(hole.height - 10, p.y)),
+  });
+
+  for (let i = pts.length - 1; i >= 1; i -= 1) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const segLen = dist(a, b);
+    const steps = Math.max(4, Math.ceil(segLen / 2));
+
+    for (let s = steps; s >= 0; s -= 1) {
+      const t = s / steps;
+      const candidate: Point = {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+      };
+      if (isInBoundsSurface(classifySurface(candidate, hole))) {
+        if (segLen > 0.5) {
+          const pullBack = Math.min(3, segLen * t);
+          const pulled = clampPt({
+            x: candidate.x - ((b.x - a.x) / segLen) * pullBack,
+            y: candidate.y - ((b.y - a.y) / segLen) * pullBack,
+          });
+          if (isInBoundsSurface(classifySurface(pulled, hole))) {
+            return pulled;
+          }
+        }
+        const clamped = clampPt(candidate);
+        return isInBoundsSurface(classifySurface(clamped, hole)) ? clamped : candidate;
+      }
+    }
+  }
+
+  if (pts.length > 0 && isInBoundsSurface(classifySurface(pts[0], hole))) {
+    return clampPt(pts[0]);
+  }
+  return fallback;
+}
+
 export function getEffectiveWind(
   baseWind: WindState,
   aimAngleRad: number,
@@ -445,19 +498,21 @@ export function resolveThrow(
   if (surface === "water_ob" || surface === "path_ob") {
     const label = surface === "water_ob" ? "Water OB" : "Path OB";
     const holeStrokesAfter = strokesBase + 1;
+    const obLie = findLastInBoundsPointOnPath(allPts, hole, lastInBoundsPos);
+    const remDist = Math.round(dist(obLie, hole.basket));
     return {
       flightPoints,
       rollPoints,
       landingPoint: clampedLanding,
-      nextDiscPos: lastInBoundsPos,
+      nextDiscPos: obLie,
       outcome: surface,
       penaltyStrokes: 1,
       holeStrokesAfter,
       obSpot: clampedLanding,
       treeHitSpot,
       distanceTraveledFt: distMoved,
-      distanceToBasketFt: Math.round(dist(lastInBoundsPos, hole.basket)),
-      message: `${label}! +1 penalty stroke — replaying from last in-bounds lie.`,
+      distanceToBasketFt: remDist,
+      message: `${label}! +1 penalty stroke — playing from last in-bounds spot (${remDist} ft to pin).`,
       holedOut: false,
     };
   }
