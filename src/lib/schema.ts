@@ -45,8 +45,13 @@ export async function ensureSchema(): Promise<boolean> {
             total_par INTEGER NOT NULL,
             score_vs_par INTEGER NOT NULL,
             hole_scores JSONB NOT NULL,
+            balance_version INTEGER NOT NULL DEFAULT 1,
             completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           )
+        `;
+        await sql`
+          ALTER TABLE discards_rounds
+          ADD COLUMN IF NOT EXISTS balance_version INTEGER NOT NULL DEFAULT 1
         `;
         await sql`
           CREATE INDEX IF NOT EXISTS idx_discards_rounds_course_daily

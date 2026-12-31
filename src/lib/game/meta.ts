@@ -3,13 +3,14 @@ import {
   computeUnlockedCourses,
   getBestCourseVsPar,
 } from "./courses";
-import type {
-  CourseId,
-  HoleScoreEntry,
-  MetaBadgeId,
-  MetaProgress,
-  SavedRoundSummary,
-  StandardCourseId,
+import {
+  CURRENT_BALANCE_VERSION,
+  type CourseId,
+  type HoleScoreEntry,
+  type MetaBadgeId,
+  type MetaProgress,
+  type SavedRoundSummary,
+  type StandardCourseId,
 } from "./types";
 
 export type BadgeDefinition = {
@@ -99,6 +100,7 @@ export const BADGE_DEFINITIONS: BadgeDefinition[] = [
 
 export function createEmptyMeta(): MetaProgress {
   return {
+    balanceVersion: CURRENT_BALANCE_VERSION,
     roundsCompleted: 0,
     birdiesOrBetter: 0,
     aces: 0,
@@ -115,7 +117,7 @@ export function createEmptyMeta(): MetaProgress {
 
 export function normalizeMeta(raw: Partial<MetaProgress> | null | undefined): MetaProgress {
   const base = createEmptyMeta();
-  if (!raw) return base;
+  if (!raw || raw.balanceVersion !== CURRENT_BALANCE_VERSION) return base;
   const bestCourseVsPar: Partial<Record<CourseId, number>> = { ...(raw.bestCourseVsPar ?? {}) };
   if (typeof raw.bestPinecrestVsPar === "number") {
     const cur = bestCourseVsPar["pinecrest-9"];

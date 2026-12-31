@@ -240,7 +240,12 @@ export type HoleScoreEntry = {
   treeHits: number;
 };
 
+export type BalanceVersion = 1 | 2;
+export const CURRENT_BALANCE_VERSION: BalanceVersion = 2;
+
 export type RoundState = {
+  /** Rules/course balance version active when this round started (1 = legacy, 2 = global harder rebalance) */
+  balanceVersion?: BalanceVersion;
   courseId: CourseId;
   dailyDate?: string;
   holeIndex: number; // 0..8
@@ -271,6 +276,7 @@ export type RoundState = {
 
 export type SavedRoundSummary = {
   id: string;
+  balanceVersion?: BalanceVersion;
   courseId: CourseId;
   dailyDate?: string | null;
   totalStrokes: number;
@@ -290,6 +296,7 @@ export type MetaBadgeId =
   | "ace_club";
 
 export type MetaProgress = {
+  balanceVersion?: BalanceVersion;
   roundsCompleted: number;
   birdiesOrBetter: number;
   aces: number;

@@ -3,6 +3,7 @@ import { getServerSession, getSessionUserIds } from "@/lib/auth/server";
 import { getSql } from "@/lib/db";
 import { isStandardCourseId, isValidCourseId } from "@/lib/game/courses";
 import { isValidDailyDateKey } from "@/lib/game/daily";
+import { CURRENT_BALANCE_VERSION } from "@/lib/game/types";
 import { ensureSchema, sanitizeDisplayName, sanitizeGuestId } from "@/lib/schema";
 
 export async function GET(req: NextRequest) {
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
               id, user_id, guest_id, display_name, course_id, daily_date,
               total_strokes, total_par, score_vs_par, completed_at
             FROM discards_rounds
-            WHERE course_id = 'daily-9' AND daily_date = ${dateParam}
+            WHERE course_id = 'daily-9' AND daily_date = ${dateParam} AND balance_version = ${CURRENT_BALANCE_VERSION}
             ORDER BY COALESCE(user_id, guest_id, id), score_vs_par ASC, total_strokes ASC, completed_at ASC
           `
         : await sql`
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
               id, user_id, guest_id, display_name, course_id, daily_date,
               total_strokes, total_par, score_vs_par, completed_at
             FROM discards_rounds
-            WHERE course_id = ${standardCourseId}
+            WHERE course_id = ${standardCourseId} AND balance_version = ${CURRENT_BALANCE_VERSION}
             ORDER BY COALESCE(user_id, guest_id, id), score_vs_par ASC, total_strokes ASC, completed_at ASC
           `;
 
@@ -103,6 +104,7 @@ export async function POST(req: NextRequest) {
 
   const body = (await req.json().catch(() => null)) as {
     roundId?: unknown;
+    balanceVersion?: unknown;
     courseId?: unknown;
     dailyDate?: unknown;
     totalStrokes?: unknown;
@@ -224,10 +226,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const balanceVersion = body.balanceVersion === 1 ? 1 : CURRENT_BALANCE_VERSION;
+
     await sql`
       INSERT INTO discards_rounds (
         id, user_id, guest_id, display_name, course_id, daily_date,
-        total_strokes, total_par, score_vs_par, hole_scores, completed_at
+        total_strokes, total_par, score_vs_par, hole_scores, balance_version, completed_at
       )
       VALUES (
         ${roundId},
@@ -240,6 +244,7 @@ export async function POST(req: NextRequest) {
         ${totalPar},
         ${scoreVsPar},
         ${JSON.stringify(holeScores)}::jsonb,
+        ${balanceVersion},
         NOW()
       )
       ON CONFLICT (id) DO NOTHING

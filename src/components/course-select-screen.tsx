@@ -20,6 +20,7 @@ import {
 import {
   getBestCourseStrokes,
   getBestCourseVsPar,
+  getCourse,
   getCourseName,
   getCourseTotalPar,
   getCourseUnlockStatus,
@@ -492,7 +493,7 @@ export function CourseSelectScreen({
                     Daily 9 · {localDateKey}
                   </h3>
                   <p className="mt-0.5 text-xs font-medium text-[#2B2A24]/90">
-                    9 holes · Par 33 · Same deck and effects, fresh seeded hole order and winds each
+                    9 holes · Par {getCourseTotalPar(getCourse("daily-9", localDateKey))} · Same deck and effects, fresh seeded hole order and winds each
                     day.
                   </p>
                   <p className="tabular-nums mt-1 text-xs font-extrabold text-[#B24C2B]">

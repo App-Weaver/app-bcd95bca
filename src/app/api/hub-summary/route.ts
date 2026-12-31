@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession, getSessionUserIds } from "@/lib/auth/server";
 import { getSql } from "@/lib/db";
+import { CURRENT_BALANCE_VERSION } from "@/lib/game/types";
 import type { GameProgressReport } from "@/lib/hub-bridge";
 import { ensureSchema } from "@/lib/schema";
 
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
       WHERE user_id = ANY(${userIds})
         AND course_id = 'daily-9'
         AND daily_date IS NOT NULL
+        AND balance_version = ${CURRENT_BALANCE_VERSION}
         AND completed_at >= ${sinceIso}::timestamptz
       ORDER BY daily_date DESC, score_vs_par ASC
     `;

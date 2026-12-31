@@ -7,16 +7,18 @@ import {
 import { REDWOOD_CANYON_HOLES, SERPENT_RIVER_HOLES } from "./courses-master";
 import { MOUNTAIN_HOLES, PRAIRIE_HOLES, SNOW_HOLES } from "./courses-hazards";
 import { createSeededRng, getLocalDateKey } from "./daily";
-import type {
-  CourseDefinition,
-  CourseId,
-  HoleDefinition,
-  MetaProgress,
-  Point,
-  Polygon,
-  StandardCourseId,
-  TreeKind,
-  TreeObstacle,
+import {
+  CURRENT_BALANCE_VERSION,
+  type BalanceVersion,
+  type CourseDefinition,
+  type CourseId,
+  type HoleDefinition,
+  type MetaProgress,
+  type Point,
+  type Polygon,
+  type StandardCourseId,
+  type TreeKind,
+  type TreeObstacle,
 } from "./types";
 
 function rectPoly(x: number, y: number, w: number, h: number): Polygon {
@@ -428,7 +430,10 @@ function mirrorTree(tree: TreeObstacle, width: number): TreeObstacle {
   return { ...tree, x: width - tree.x };
 }
 
-function buildDailyHoles(dateKey: string): HoleDefinition[] {
+function buildDailyHoles(
+  dateKey: string,
+  balanceVersion: BalanceVersion = CURRENT_BALANCE_VERSION,
+): HoleDefinition[] {
   const rng = createSeededRng(`discards-daily-9:${dateKey}`);
   // Deterministic order: keep a smooth flow (mix of par 3/4, always finish with a par 4/5)
   const indices = [0, 1, 2, 3, 4, 5, 6, 7];
@@ -438,8 +443,13 @@ function buildDailyHoles(dateKey: string): HoleDefinition[] {
   }
   indices.push(8); // Championship Finale stays Hole 9
 
+  const baseCourse =
+    balanceVersion === 1
+      ? LEGACY_STANDARD_COURSES["pinecrest-9"]
+      : STANDARD_COURSES["pinecrest-9"];
+
   return indices.map((baseIdx, slot) => {
-    const base = STANDARD_COURSES["pinecrest-9"].holes[baseIdx];
+    const base = baseCourse.holes[baseIdx];
     const shouldMirror = rng() > 0.5;
     const windShiftDeg = Math.round(rng() * 360);
     const windSpeedMph = Math.min(16, Math.max(3, Math.round(base.baseWind.speedMph + (rng() * 6 - 3))));
@@ -619,110 +629,269 @@ function populateRoughWoodlands(
   });
 }
 
-export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> = {
-  "pinecrest-9": {
-    id: "pinecrest-9",
-    name: "Pinecrest 9",
-    shortName: "Pinecrest",
-    subtitle: "Classic Woodland · Par 33",
-    theme: "Classic Woodland",
-    difficulty: "Beginner",
-    description: "Balanced woodland opener with doglegs, a creek crossing, an island green, and a par-5 finale.",
-    holes: populateRoughWoodlands(PINECREST_HOLES, "pinecrest-9"),
-  },
-  "meadowbrook-9": {
-    id: "meadowbrook-9",
-    name: "Meadowbrook Park",
-    shortName: "Meadowbrook",
-    subtitle: "Open Parkland · Par 31",
-    theme: "Open Parkland",
-    difficulty: "Beginner",
-    description: "Wide sweeping park fairways, gentle breezes, open oak groves, and scenic duck ponds.",
-    holes: populateRoughWoodlands(MEADOWBROOK_HOLES, "meadowbrook-9"),
-  },
-  "whispering-woods-9": {
-    id: "whispering-woods-9",
-    name: "Whispering Woods",
-    shortName: "Woods",
-    subtitle: "Technical Woods · Par 32",
-    theme: "Technical Woods",
-    difficulty: "Easy",
-    description: "Tight cedar tunnels, split timber lanes, and sharp doglegs where shot shape rules.",
-    holes: populateRoughWoodlands(WHISPERING_WOODS_HOLES, "whispering-woods-9"),
-  },
-  "saltwind-bluffs-9": {
-    id: "saltwind-bluffs-9",
-    name: "Saltwind Bluffs",
-    shortName: "Saltwind",
-    subtitle: "Coastal Bluffs · Par 33",
-    theme: "Coastal Bluffs",
-    difficulty: "Easy",
-    description: "Stiff 11–16 mph sea winds, ocean cliff water OB, tidal cove carries, and a jetty island.",
-    holes: populateRoughWoodlands(SALTWIND_BLUFFS_HOLES, "saltwind-bluffs-9"),
-  },
-  "granite-peak-9": {
-    id: "granite-peak-9",
-    name: "Granite Peak",
-    shortName: "Granite Peak",
-    subtitle: "Alpine Ridge · Par 36",
-    theme: "Alpine Ridge",
-    difficulty: "Standard",
-    description: "Long par-4 and par-5 alpine gauntlets with twin water carries, narrow landing zones, and mountain gusts.",
-    holes: populateRoughWoodlands(GRANITE_PEAK_HOLES, "granite-peak-9"),
-  },
-  "redwood-canyon-9": {
-    id: "redwood-canyon-9",
-    name: "Redwood Canyon",
-    shortName: "Redwood Canyon",
-    subtitle: "Long Canyon · Par 37",
-    theme: "Long Canyon",
-    difficulty: "Standard",
-    description: "Long curving canyon par-4s and par-5s with sweeping S-bends and mid-fairway redwood obstacles.",
-    holes: populateRoughWoodlands(REDWOOD_CANYON_HOLES, "redwood-canyon-9"),
-  },
-  "serpent-river-9": {
-    id: "serpent-river-9",
-    name: "Serpent River",
-    shortName: "Serpent River",
-    subtitle: "Winding River · Par 38",
-    theme: "Winding River",
-    difficulty: "Standard",
-    description: "Marathon winding river-valley fairways with dramatic curves, water crossings, and dense fairway guardians.",
-    holes: populateRoughWoodlands(SERPENT_RIVER_HOLES, "serpent-river-9"),
-  },
-  "mountain-9": {
-    id: "mountain-9",
-    name: "Mountain",
-    shortName: "Mountain",
-    subtitle: "Elevation Gradients · Par 37",
-    theme: "Elevation Slopes",
-    difficulty: "Challenging",
-    description: "Continuous mountain slopes shorten uphill throws, launch downhill bombs, and drift sidehill shots laterally across forked alpine fairways.",
-    holes: populateRoughWoodlands(MOUNTAIN_HOLES, "mountain-9"),
-  },
-  "prairie-9": {
-    id: "prairie-9",
-    name: "Prairie",
-    shortName: "Prairie",
-    subtitle: "Persistent High Winds · Par 36",
-    theme: "Shifting Gales",
-    difficulty: "Challenging",
-    description: "Relentless 13–19 mph prairie gales that shift speed and direction between holes and throws across long, forked grasslands.",
-    holes: populateRoughWoodlands(PRAIRIE_HOLES, "prairie-9"),
-  },
-  "snow-9": {
-    id: "snow-9",
-    name: "Snow",
-    shortName: "Snow",
-    subtitle: "Icy Curving Slides · Par 37",
-    theme: "Glacier Ice",
-    difficulty: "Challenging",
-    description: "Hatched fairway ice zones send landing discs sliding onward along their natural flight curve through forked winter corridors.",
-    holes: populateRoughWoodlands(SNOW_HOLES, "snow-9"),
-  },
-};
+function polygonCentroid(poly: Polygon): Point {
+  let sx = 0;
+  let sy = 0;
+  for (const p of poly) {
+    sx += p.x;
+    sy += p.y;
+  }
+  return { x: sx / Math.max(1, poly.length), y: sy / Math.max(1, poly.length) };
+}
 
-export function getCourse(courseId: CourseId, dailyDate?: string): CourseDefinition {
+function tightenFairwayPoly(poly: Polygon, tee: Point, basket: Point): Polygon {
+  const c = polygonCentroid(poly);
+  const shrunk = poly.map((p) => {
+    const nearKeySpot =
+      Math.hypot(p.x - tee.x, p.y - tee.y) < 52 ||
+      Math.hypot(p.x - basket.x, p.y - basket.y) < 46;
+    const factor = nearKeySpot ? 0.96 : 0.87;
+    return {
+      x: Math.round(c.x + (p.x - c.x) * factor),
+      y: Math.round(c.y + (p.y - c.y) * factor),
+    };
+  });
+  const teeWasIn = pointInPolyLocal(tee, poly);
+  const basketWasIn = pointInPolyLocal(basket, poly);
+  if ((teeWasIn && !pointInPolyLocal(tee, shrunk)) || (basketWasIn && !pointInPolyLocal(basket, shrunk))) {
+    return poly;
+  }
+  return shrunk;
+}
+
+function expandHazardPoly(poly: Polygon, hole: HoleDefinition, scale = 1.18): Polygon {
+  const c = polygonCentroid(poly);
+  const teeWasIn = pointInPolyLocal(hole.tee, poly);
+  const basketWasIn = pointInPolyLocal(hole.basket, poly);
+  const expanded = poly.map((p) => ({
+    x: Math.max(4, Math.min(hole.width - 4, Math.round(c.x + (p.x - c.x) * scale))),
+    y: Math.max(4, Math.min(hole.height - 4, Math.round(c.y + (p.y - c.y) * scale))),
+  }));
+  // Never expand an OB polygon onto a tee or basket that wasn't already inside it (e.g. island lakes)
+  if ((!teeWasIn && pointInPolyLocal(hole.tee, expanded)) || (!basketWasIn && pointInPolyLocal(hole.basket, expanded))) {
+    return poly;
+  }
+  return expanded;
+}
+
+/**
+ * Global difficulty rebalance (Balance v2):
+ * - Lowers par by 1 stroke on 6 of 9 holes per course (6 strokes tougher per round)
+ * - Tightens fairway corridors (~13% narrower)
+ * - Expands water OB and path OB bands (~18% wider)
+ * - Adds 5-7 extra guardian / fairway-edge trees per hole (with safe tee & basket clearances)
+ */
+function applyHarderBalance(
+  holes: HoleDefinition[],
+  courseId: StandardCourseId,
+): HoleDefinition[] {
+  const courseTreeKind = COURSE_TREE_KIND[courseId];
+  const otherKinds = ALL_TREE_KINDS.filter((k) => k !== courseTreeKind);
+
+  // Pick 6 of 9 holes to lower par by 1: prioritize all par >= 4 holes first, then shortest par 3s
+  const ranked = holes
+    .map((h, idx) => ({
+      idx,
+      par: h.par,
+      score: (h.par >= 5 ? 0 : h.par === 4 ? 1000 : 2000) + h.distanceFt,
+    }))
+    .sort((a, b) => a.score - b.score);
+  const dropParIndices = new Set(ranked.slice(0, 6).map((r) => r.idx));
+
+  return holes.map((hole, idx) => {
+    const rng = createSeededRng(`${courseId}-harder-v2-h${hole.number}`);
+    const newPar = dropParIndices.has(idx) ? Math.max(2, hole.par - 1) : hole.par;
+    const tightFairways = hole.fairways.map((fw) => tightenFairwayPoly(fw, hole.tee, hole.basket));
+    const widerWaterOb = hole.waterOb.map((w) => expandHazardPoly(w, hole, 1.18));
+    const widerPathOb = hole.pathOb.map((p) => expandHazardPoly(p, hole, 1.18));
+
+    const trees: TreeObstacle[] = [...hole.trees];
+    // Add 5-7 extra fairway-edge & approach guardian trees along the hole
+    const targetExtra = 6;
+    let added = 0;
+    for (let attempt = 0; attempt < 90 && added < targetExtra; attempt += 1) {
+      const t = 0.18 + rng() * 0.68;
+      const baseX = hole.tee.x + (hole.basket.x - hole.tee.x) * t;
+      const baseY = hole.tee.y + (hole.basket.y - hole.tee.y) * t;
+      const side = rng() > 0.5 ? 1 : -1;
+      const lateral = 28 + rng() * 68;
+      const angle = Math.atan2(hole.basket.y - hole.tee.y, hole.basket.x - hole.tee.x) + Math.PI / 2;
+      const cx = Math.max(22, Math.min(hole.width - 22, Math.round(baseX + Math.cos(angle) * side * lateral)));
+      const cy = Math.max(22, Math.min(hole.height - 22, Math.round(baseY + Math.sin(angle) * side * lateral)));
+      const pt: Point = { x: cx, y: cy };
+
+      if (Math.hypot(cx - hole.tee.x, cy - hole.tee.y) < 42) continue;
+      if (Math.hypot(cx - hole.basket.x, cy - hole.basket.y) < 30) continue;
+      if (nearAnyPoly(pt, widerWaterOb, 10)) continue;
+      if (nearAnyPoly(pt, widerPathOb, 8)) continue;
+
+      const canopyRadius = Math.round(18 + rng() * 7);
+      const trunkRadius = Math.max(6, Math.round(canopyRadius * 0.34));
+      let overlaps = false;
+      for (const existing of trees) {
+        if (Math.hypot(cx - existing.x, cy - existing.y) < (existing.canopyRadius + canopyRadius) * 0.85) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (overlaps) continue;
+
+      const kind: TreeKind =
+        rng() < 0.9 ? courseTreeKind : otherKinds[Math.floor(rng() * otherKinds.length)];
+      trees.push({ x: cx, y: cy, trunkRadius, canopyRadius, kind });
+      added += 1;
+    }
+
+    return {
+      ...hole,
+      par: newPar,
+      fairways: tightFairways,
+      waterOb: widerWaterOb,
+      pathOb: widerPathOb,
+      trees,
+    };
+  });
+}
+
+function buildStandardCourseMap(
+  applyRebalance: boolean,
+): Record<StandardCourseId, CourseDefinition> {
+  const prep = (holes: HoleDefinition[], id: StandardCourseId): HoleDefinition[] => {
+    const base = applyRebalance ? applyHarderBalance(holes, id) : holes;
+    return populateRoughWoodlands(base, id);
+  };
+
+  const withParSubtitle = (themeLabel: string, holes: HoleDefinition[]): string => {
+    const totalPar = holes.reduce((sum, h) => sum + h.par, 0);
+    return `${themeLabel} · Par ${totalPar}`;
+  };
+
+  const pinecrestHoles = prep(PINECREST_HOLES, "pinecrest-9");
+  const meadowbrookHoles = prep(MEADOWBROOK_HOLES, "meadowbrook-9");
+  const woodsHoles = prep(WHISPERING_WOODS_HOLES, "whispering-woods-9");
+  const saltwindHoles = prep(SALTWIND_BLUFFS_HOLES, "saltwind-bluffs-9");
+  const graniteHoles = prep(GRANITE_PEAK_HOLES, "granite-peak-9");
+  const redwoodHoles = prep(REDWOOD_CANYON_HOLES, "redwood-canyon-9");
+  const serpentHoles = prep(SERPENT_RIVER_HOLES, "serpent-river-9");
+  const mountainHoles = prep(MOUNTAIN_HOLES, "mountain-9");
+  const prairieHoles = prep(PRAIRIE_HOLES, "prairie-9");
+  const snowHoles = prep(SNOW_HOLES, "snow-9");
+
+  return {
+    "pinecrest-9": {
+      id: "pinecrest-9",
+      name: "Pinecrest 9",
+      shortName: "Pinecrest",
+      subtitle: withParSubtitle("Classic Woodland", pinecrestHoles),
+      theme: "Classic Woodland",
+      difficulty: "Beginner",
+      description: "Balanced woodland opener with doglegs, a creek crossing, an island green, and a tough finishing gauntlet.",
+      holes: pinecrestHoles,
+    },
+    "meadowbrook-9": {
+      id: "meadowbrook-9",
+      name: "Meadowbrook Park",
+      shortName: "Meadowbrook",
+      subtitle: withParSubtitle("Open Parkland", meadowbrookHoles),
+      theme: "Open Parkland",
+      difficulty: "Beginner",
+      description: "Sweeping park fairways, breezes, oak groves, and punishing duck ponds.",
+      holes: meadowbrookHoles,
+    },
+    "whispering-woods-9": {
+      id: "whispering-woods-9",
+      name: "Whispering Woods",
+      shortName: "Woods",
+      subtitle: withParSubtitle("Technical Woods", woodsHoles),
+      theme: "Technical Woods",
+      difficulty: "Easy",
+      description: "Tight cedar tunnels, split timber lanes, and sharp doglegs where shot shape rules.",
+      holes: woodsHoles,
+    },
+    "saltwind-bluffs-9": {
+      id: "saltwind-bluffs-9",
+      name: "Saltwind Bluffs",
+      shortName: "Saltwind",
+      subtitle: withParSubtitle("Coastal Bluffs", saltwindHoles),
+      theme: "Coastal Bluffs",
+      difficulty: "Easy",
+      description: "Stiff 11–16 mph sea winds, ocean cliff water OB, tidal cove carries, and a jetty island.",
+      holes: saltwindHoles,
+    },
+    "granite-peak-9": {
+      id: "granite-peak-9",
+      name: "Granite Peak",
+      shortName: "Granite Peak",
+      subtitle: withParSubtitle("Alpine Ridge", graniteHoles),
+      theme: "Alpine Ridge",
+      difficulty: "Standard",
+      description: "Long alpine gauntlets with twin water carries, narrow landing zones, and mountain gusts.",
+      holes: graniteHoles,
+    },
+    "redwood-canyon-9": {
+      id: "redwood-canyon-9",
+      name: "Redwood Canyon",
+      shortName: "Redwood Canyon",
+      subtitle: withParSubtitle("Long Canyon", redwoodHoles),
+      theme: "Long Canyon",
+      difficulty: "Standard",
+      description: "Long curving canyon fairways with sweeping S-bends and mid-fairway redwood obstacles.",
+      holes: redwoodHoles,
+    },
+    "serpent-river-9": {
+      id: "serpent-river-9",
+      name: "Serpent River",
+      shortName: "Serpent River",
+      subtitle: withParSubtitle("Winding River", serpentHoles),
+      theme: "Winding River",
+      difficulty: "Standard",
+      description: "Marathon winding river-valley fairways with dramatic curves, water crossings, and dense fairway guardians.",
+      holes: serpentHoles,
+    },
+    "mountain-9": {
+      id: "mountain-9",
+      name: "Mountain",
+      shortName: "Mountain",
+      subtitle: withParSubtitle("Elevation Gradients", mountainHoles),
+      theme: "Elevation Slopes",
+      difficulty: "Challenging",
+      description: "Continuous mountain slopes shorten uphill throws, launch downhill bombs, and drift sidehill shots laterally across forked alpine fairways.",
+      holes: mountainHoles,
+    },
+    "prairie-9": {
+      id: "prairie-9",
+      name: "Prairie",
+      shortName: "Prairie",
+      subtitle: withParSubtitle("Persistent High Winds", prairieHoles),
+      theme: "Shifting Gales",
+      difficulty: "Challenging",
+      description: "Relentless 13–19 mph prairie gales that shift speed and direction between holes and throws across long, forked grasslands.",
+      holes: prairieHoles,
+    },
+    "snow-9": {
+      id: "snow-9",
+      name: "Snow",
+      shortName: "Snow",
+      subtitle: withParSubtitle("Icy Curving Slides", snowHoles),
+      theme: "Glacier Ice",
+      difficulty: "Challenging",
+      description: "Hatched fairway ice zones send landing discs sliding onward along their natural flight curve through forked winter corridors.",
+      holes: snowHoles,
+    },
+  };
+}
+
+export const LEGACY_STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> =
+  buildStandardCourseMap(false);
+
+export const STANDARD_COURSES: Record<StandardCourseId, CourseDefinition> =
+  buildStandardCourseMap(true);
+
+export function getCourse(
+  courseId: CourseId,
+  dailyDate?: string,
+  balanceVersion: BalanceVersion = CURRENT_BALANCE_VERSION,
+): CourseDefinition {
   if (courseId === "daily-9") {
     const dateKey = dailyDate || getLocalDateKey();
     return {
@@ -734,10 +903,11 @@ export function getCourse(courseId: CourseId, dailyDate?: string): CourseDefinit
       difficulty: "Beginner",
       description: "Today's seeded 9-hole layout with mirrored fairways and fresh wind conditions.",
       dailyDate: dateKey,
-      holes: buildDailyHoles(dateKey),
+      holes: buildDailyHoles(dateKey, balanceVersion),
     };
   }
-  return STANDARD_COURSES[courseId] ?? STANDARD_COURSES["pinecrest-9"];
+  const map = balanceVersion === 1 ? LEGACY_STANDARD_COURSES : STANDARD_COURSES;
+  return map[courseId] ?? map["pinecrest-9"];
 }
 
 export function getCourseName(courseId: CourseId, dailyDate?: string | null): string {

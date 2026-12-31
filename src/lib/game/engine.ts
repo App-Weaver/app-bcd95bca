@@ -2,13 +2,14 @@ import { createInitialDeck, drawUpToHandSize, HAND_SIZE } from "./cards";
 import { getCourse, isValidCourseId } from "./courses";
 import { createSeededRng, getLocalDateKey } from "./daily";
 import { angleBetween } from "./physics";
-import type {
-  CourseId,
-  HandCard,
-  HoleScoreEntry,
-  MetaProgress,
-  RoundState,
-  SavedRoundSummary,
+import {
+  CURRENT_BALANCE_VERSION,
+  type CourseId,
+  type HandCard,
+  type HoleScoreEntry,
+  type MetaProgress,
+  type RoundState,
+  type SavedRoundSummary,
 } from "./types";
 import { createEmptyMeta, normalizeMeta } from "./meta";
 
@@ -28,6 +29,7 @@ export function createNewRound(courseId: CourseId, dailyDate?: string): RoundSta
   const initialAim = angleBetween(firstHole.tee, firstHole.basket);
 
   return {
+    balanceVersion: CURRENT_BALANCE_VERSION,
     courseId,
     dailyDate: dateKey,
     holeIndex: 0,
@@ -55,7 +57,7 @@ export function createNewRound(courseId: CourseId, dailyDate?: string): RoundSta
 }
 
 export function advanceToHole(state: RoundState, nextHoleIndex: number): RoundState {
-  const course = getCourse(state.courseId, state.dailyDate);
+  const course = getCourse(state.courseId, state.dailyDate, state.balanceVersion ?? 1);
   const hole = course.holes[nextHoleIndex];
   if (!hole) {
     return { ...state, status: "round_complete" };
@@ -114,7 +116,7 @@ export function discardHandAndRedraw(
 }
 
 export function restartCurrentHole(state: RoundState): RoundState {
-  const course = getCourse(state.courseId, state.dailyDate);
+  const course = getCourse(state.courseId, state.dailyDate, state.balanceVersion ?? 1);
   const hole = course.holes[state.holeIndex];
   if (!hole) return state;
 
@@ -213,7 +215,7 @@ export function loadLocalActiveRound(): RoundState | null {
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!isValidSharedDeckRound(parsed)) return null;
-    return parsed;
+    return { ...parsed, balanceVersion: parsed.balanceVersion ?? 1 };
   } catch {
     return null;
   }
@@ -238,7 +240,14 @@ export function loadLocalHistory(): SavedRoundSummary[] {
     const raw = window.localStorage.getItem(LOCAL_HISTORY_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SavedRoundSummary[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    const fresh = (parsed as SavedRoundSummary[]).filter(
+      (item) => item && item.balanceVersion === CURRENT_BALANCE_VERSION,
+    );
+    if (fresh.length !== parsed.length) {
+      window.localStorage.setItem(LOCAL_HISTORY_KEY, JSON.stringify(fresh));
+    }
+    return fresh;
   } catch {
     return [];
   }
@@ -259,7 +268,11 @@ export function loadLocalMeta(): MetaProgress {
     const raw = window.localStorage.getItem(LOCAL_META_KEY);
     if (!raw) return createEmptyMeta();
     const parsed = JSON.parse(raw) as Partial<MetaProgress>;
-    return normalizeMeta(parsed);
+    const normalized = normalizeMeta(parsed);
+    if (parsed.balanceVersion !== CURRENT_BALANCE_VERSION) {
+      window.localStorage.setItem(LOCAL_META_KEY, JSON.stringify(normalized));
+    }
+    return normalized;
   } catch {
     return createEmptyMeta();
   }
@@ -283,6 +296,7 @@ export function summarizeRound(state: RoundState, id?: string): SavedRoundSummar
       (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? crypto.randomUUID()
         : `round-${Date.now()}`),
+    balanceVersion: state.balanceVersion ?? 1,
     courseId: state.courseId,
     dailyDate: state.dailyDate ?? null,
     totalStrokes,

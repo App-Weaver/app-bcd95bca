@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession, getSessionUserIds } from "@/lib/auth/server";
 import { getSql } from "@/lib/db";
 import { isValidCourseId } from "@/lib/game/courses";
+import { CURRENT_BALANCE_VERSION } from "@/lib/game/types";
 import { ensureSchema } from "@/lib/schema";
 
 export async function GET() {
@@ -33,9 +34,9 @@ export async function GET() {
         LIMIT 1
       `,
       sql`
-        SELECT id, course_id, daily_date, total_strokes, total_par, score_vs_par, hole_scores, completed_at
+        SELECT id, course_id, daily_date, total_strokes, total_par, score_vs_par, hole_scores, balance_version, completed_at
         FROM discards_rounds
-        WHERE user_id = ANY(${userIds})
+        WHERE user_id = ANY(${userIds}) AND balance_version = ${CURRENT_BALANCE_VERSION}
         ORDER BY completed_at DESC
         LIMIT 30
       `,
@@ -48,10 +49,14 @@ export async function GET() {
       `,
     ]);
 
+    const rawMeta = metaRows[0]?.meta_json as { balanceVersion?: number } | null | undefined;
+    const validMeta = rawMeta && rawMeta.balanceVersion === CURRENT_BALANCE_VERSION ? rawMeta : null;
+
     return NextResponse.json({
       activeRound: activeRows[0]?.state_json ?? null,
       history: historyRows.map((r) => ({
         id: String(r.id),
+        balanceVersion: Number(r.balance_version),
         courseId: String(r.course_id),
         dailyDate: r.daily_date ? String(r.daily_date) : null,
         totalStrokes: Number(r.total_strokes),
@@ -60,7 +65,7 @@ export async function GET() {
         holeScores: r.hole_scores,
         completedAt: String(r.completed_at),
       })),
-      meta: metaRows[0]?.meta_json ?? null,
+      meta: validMeta,
       dbConfigured: true,
     });
   } catch {

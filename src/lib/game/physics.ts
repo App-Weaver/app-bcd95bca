@@ -1,20 +1,34 @@
-import type {
-  DiscThrowCard,
-  EffectCard,
-  HoleDefinition,
-  Point,
-  Polygon,
-  ResolvedThrow,
-  ShotPreview,
-  SurfaceKind,
-  ThrowOutcomeKind,
-  TreeObstacle,
-  WindState,
+import {
+  CURRENT_BALANCE_VERSION,
+  type BalanceVersion,
+  type DiscThrowCard,
+  type EffectCard,
+  type HoleDefinition,
+  type Point,
+  type Polygon,
+  type ResolvedThrow,
+  type ShotPreview,
+  type SurfaceKind,
+  type ThrowOutcomeKind,
+  type TreeObstacle,
+  type WindState,
 } from "./types";
 
 export const BASKET_RADIUS_FT = 8;
 export const BASE_CHAINS_CAPTURE_FT = 14;
 export const PUTT_ENGAGE_DIST_FT = 125;
+
+export function getBasketRadiusFt(balanceVersion: BalanceVersion = CURRENT_BALANCE_VERSION): number {
+  return balanceVersion >= 2 ? 6 : BASKET_RADIUS_FT;
+}
+
+export function getChainsCaptureBaseFt(balanceVersion: BalanceVersion = CURRENT_BALANCE_VERSION): number {
+  return balanceVersion >= 2 ? 8.5 : BASE_CHAINS_CAPTURE_FT;
+}
+
+export function getPuttEngageDistFt(balanceVersion: BalanceVersion = CURRENT_BALANCE_VERSION): number {
+  return balanceVersion >= 2 ? 85 : PUTT_ENGAGE_DIST_FT;
+}
 
 export function dist(a: Point, b: Point): number {
   return Math.hypot(b.x - a.x, b.y - a.y);
@@ -494,9 +508,13 @@ export function computeShotPreview(
   effect: EffectCard | null,
   wind: WindState,
   hole: HoleDefinition,
+  balanceVersion: BalanceVersion = CURRENT_BALANCE_VERSION,
 ): ShotPreview {
   const fromRough = currentSurface === "rough";
   const effectiveWind = getEffectiveWind(wind, aimAngleRad, effect);
+  const puttEngageDist = getPuttEngageDistFt(balanceVersion);
+  const chainsBaseFt = getChainsCaptureBaseFt(balanceVersion);
+  const basketRadiusFt = getBasketRadiusFt(balanceVersion);
 
   let powerFt = card.powerFt;
   if (fromRough) powerFt *= 0.88;
@@ -506,7 +524,7 @@ export function computeShotPreview(
   const distToBasket = dist(startPos, hole.basket);
   const angleToBasket = angleBetween(startPos, hole.basket);
   const angleDiff = Math.abs(Math.atan2(Math.sin(aimAngleRad - angleToBasket), Math.cos(aimAngleRad - angleToBasket)));
-  const aimedNearBasket = card.canPutt && distToBasket <= Math.min(PUTT_ENGAGE_DIST_FT, powerFt * 1.15) && angleDiff < 0.34;
+  const aimedNearBasket = card.canPutt && distToBasket <= Math.min(puttEngageDist, powerFt * 1.12) && angleDiff < 0.32;
   if (aimedNearBasket) {
     powerFt = Math.min(powerFt, Math.max(18, distToBasket));
   }
@@ -521,10 +539,15 @@ export function computeShotPreview(
 
   let spread = card.variabilityFt;
   if (fromRough) spread *= 1.2;
-  spread += effectiveWind.speedMph * (card.discType === "putter" ? 0.35 : 0.85);
+  const putterWindMult = balanceVersion >= 2 ? 0.72 : 0.35;
+  spread += effectiveWind.speedMph * (card.discType === "putter" ? putterWindMult : 0.85);
   if (effect?.kind === "laser_focus") spread *= 0.65;
   if (aimedNearBasket) {
-    spread *= Math.max(0.45, Math.min(1, distToBasket / Math.max(40, card.powerFt)));
+    const spreadFloor = balanceVersion >= 2 ? 0.68 : 0.45;
+    spread *= Math.max(spreadFloor, Math.min(1, distToBasket / Math.max(40, card.powerFt)));
+    if (balanceVersion >= 2 && distToBasket > 28) {
+      spread *= 1.15;
+    }
   }
 
   const spreadAlongFt = Math.max(4, Math.round(spread * 1.12));
@@ -555,8 +578,7 @@ export function computeShotPreview(
       : flightPoints[Math.max(0, flightPoints.length - 3)] ?? startPos;
 
   const captureRadius =
-    BASE_CHAINS_CAPTURE_FT *
-    Math.max(1, card.puttBonus || 1) *
+    (card.canPutt ? chainsBaseFt * Math.max(1, card.puttBonus || 1) : basketRadiusFt) *
     (effect?.kind === "chain_magnet" ? 1.3 : 1);
 
   const slidePreview = aimedNearBasket
@@ -582,13 +604,19 @@ export function computeShotPreview(
 
   const landingToBasket = dist(expectedLanding, hole.basket);
   const isPuttLine =
-    (card.canPutt && landingToBasket <= captureRadius + spreadCrossFt * 1.15) ||
+    (card.canPutt && landingToBasket <= captureRadius + spreadCrossFt * (balanceVersion >= 2 ? 0.95 : 1.15)) ||
     slidePreview.holedOutOnSlide;
   let puttChancePct = 0;
   if (isPuttLine) {
-    const ratio = Math.max(0, 1 - landingToBasket / (captureRadius + spreadCrossFt * 1.2));
-    const spreadBonus = Math.min(1, captureRadius / Math.max(captureRadius, spreadAlongFt));
-    puttChancePct = Math.round(Math.min(96, Math.max(15, (0.35 + 0.65 * ratio) * spreadBonus * 100)));
+    if (balanceVersion >= 2) {
+      const ratio = Math.max(0, 1 - landingToBasket / (captureRadius + spreadCrossFt));
+      const areaRatio = Math.min(1, (captureRadius * captureRadius) / Math.max(captureRadius * captureRadius, spreadAlongFt * spreadCrossFt * 0.72));
+      puttChancePct = Math.round(Math.min(92, Math.max(12, (0.2 + 0.8 * ratio) * Math.sqrt(areaRatio) * 100)));
+    } else {
+      const ratio = Math.max(0, 1 - landingToBasket / (captureRadius + spreadCrossFt * 1.2));
+      const spreadBonus = Math.min(1, captureRadius / Math.max(captureRadius, spreadAlongFt));
+      puttChancePct = Math.round(Math.min(96, Math.max(15, (0.35 + 0.65 * ratio) * spreadBonus * 100)));
+    }
   }
 
   return {
@@ -632,6 +660,7 @@ export function resolveThrow(
   hole: HoleDefinition,
   currentHoleStrokes: number,
   rng: () => number = Math.random,
+  balanceVersion: BalanceVersion = CURRENT_BALANCE_VERSION,
 ): ResolvedThrow {
   const preview = computeShotPreview(
     startPos,
@@ -641,9 +670,14 @@ export function resolveThrow(
     effect,
     wind,
     hole,
+    balanceVersion,
   );
 
   const fromRough = currentSurface === "rough";
+  const puttEngageDist = getPuttEngageDistFt(balanceVersion);
+  const chainsBaseFt = getChainsCaptureBaseFt(balanceVersion);
+  const basketRadiusFt = getBasketRadiusFt(balanceVersion);
+
   let powerFt = card.powerFt;
   if (fromRough) powerFt *= 0.88;
   if (effect?.kind === "long_run_up") powerFt *= 1.1;
@@ -651,7 +685,7 @@ export function resolveThrow(
   const distToBasket = dist(startPos, hole.basket);
   const angleToBasket = angleBetween(startPos, hole.basket);
   const angleDiff = Math.abs(Math.atan2(Math.sin(aimAngleRad - angleToBasket), Math.cos(aimAngleRad - angleToBasket)));
-  const aimedNearBasket = card.canPutt && distToBasket <= Math.min(PUTT_ENGAGE_DIST_FT, powerFt * 1.15) && angleDiff < 0.34;
+  const aimedNearBasket = card.canPutt && distToBasket <= Math.min(puttEngageDist, powerFt * 1.12) && angleDiff < 0.32;
   if (aimedNearBasket) {
     powerFt = Math.min(powerFt, Math.max(18, distToBasket));
   }
@@ -719,7 +753,7 @@ export function resolveThrow(
 
   // Check basket capture along final segment (for puttable cards or lucky direct ace!)
   const captureRadius =
-    (card.canPutt ? BASE_CHAINS_CAPTURE_FT * Math.max(1, card.puttBonus || 1) : BASKET_RADIUS_FT) *
+    (card.canPutt ? chainsBaseFt * Math.max(1, card.puttBonus || 1) : basketRadiusFt) *
     (effect?.kind === "chain_magnet" ? 1.3 : 1);
 
   // Check if disc lands on a Snow ice zone (and didn't already hit a tree mid-air)
@@ -760,10 +794,11 @@ export function resolveThrow(
   // Check if the disc finishes or passes closely into chains
   const landedNearChains = holedOutOnSlide || dist(finalLanding, hole.basket) <= captureRadius;
   let passedThroughChains = false;
+  const passThroughScale = balanceVersion >= 2 ? 0.68 : 0.82;
   if (card.canPutt && !hitTree) {
     const tailStart = Math.max(1, Math.floor(allPts.length * 0.65));
     for (let i = tailStart; i < allPts.length; i += 1) {
-      if (segmentCircleHit(allPts[i - 1], allPts[i], hole.basket, captureRadius * 0.82)) {
+      if (segmentCircleHit(allPts[i - 1], allPts[i], hole.basket, captureRadius * passThroughScale)) {
         passedThroughChains = true;
         break;
       }

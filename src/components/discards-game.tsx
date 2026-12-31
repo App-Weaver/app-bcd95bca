@@ -65,13 +65,14 @@ import {
   shiftPrairieWind,
   windLabel,
 } from "@/lib/game/physics";
-import type {
-  CourseId,
-  MetaProgress,
-  ResolvedThrow,
-  RoundState,
-  SavedRoundSummary,
-  StandardCourseId,
+import {
+  CURRENT_BALANCE_VERSION,
+  type CourseId,
+  type MetaProgress,
+  type ResolvedThrow,
+  type RoundState,
+  type SavedRoundSummary,
+  type StandardCourseId,
 } from "@/lib/game/types";
 import { createHubBridge } from "@/lib/hub-bridge";
 
@@ -218,7 +219,10 @@ export function DiscardsGame() {
           prog.activeRound.status !== "round_complete" &&
           (prog.activeRound.holeIndex > 0 || prog.activeRound.holeStrokes > 0)
         ) {
-          setResumableRound(prog.activeRound);
+          setResumableRound({
+            ...prog.activeRound,
+            balanceVersion: prog.activeRound.balanceVersion ?? 1,
+          });
         }
       } catch {
         // ignore network errors during offline/static hub play
@@ -261,9 +265,11 @@ export function DiscardsGame() {
     };
   }, [localDateKey]);
 
+  const roundBalanceVersion = round.balanceVersion ?? 1;
+
   const course = useMemo(
-    () => getCourse(round.courseId, round.dailyDate),
-    [round.courseId, round.dailyDate],
+    () => getCourse(round.courseId, round.dailyDate, roundBalanceVersion),
+    [round.courseId, round.dailyDate, roundBalanceVersion],
   );
   const currentHole = course.holes[round.holeIndex] ?? course.holes[0];
 
@@ -287,6 +293,7 @@ export function DiscardsGame() {
       selectedEffect,
       round.wind,
       currentHole,
+      roundBalanceVersion,
     );
   }, [
     selectedDisc,
@@ -297,6 +304,7 @@ export function DiscardsGame() {
     round.wind,
     round.status,
     currentHole,
+    roundBalanceVersion,
   ]);
 
   // Persist active round locally and (when signed in) to Postgres
@@ -408,6 +416,8 @@ export function DiscardsGame() {
       round.wind,
       currentHole,
       round.holeStrokes,
+      Math.random,
+      roundBalanceVersion,
     );
 
     const effectiveWind = preview?.effectiveWind ?? round.wind;
@@ -419,7 +429,7 @@ export function DiscardsGame() {
     };
 
     setAnimatingThrow(resolved);
-  }, [selectedDisc, selectedEffect, round, animatingThrow, currentHole, preview]);
+  }, [selectedDisc, selectedEffect, round, animatingThrow, currentHole, preview, roundBalanceVersion]);
 
   const handleThrowAnimationComplete = useCallback(() => {
     const pending = pendingPostThrowRef.current;
@@ -431,7 +441,7 @@ export function DiscardsGame() {
     const { resolved, usedDiscId, usedEffectId, effectiveWind } = pending;
 
     setRound((prev) => {
-      const hole = getCourse(prev.courseId, prev.dailyDate).holes[prev.holeIndex];
+      const hole = getCourse(prev.courseId, prev.dailyDate, prev.balanceVersion ?? 1).holes[prev.holeIndex];
       const playedIds = new Set<string>([usedDiscId]);
       if (usedEffectId) playedIds.add(usedEffectId);
 
@@ -550,6 +560,13 @@ export function DiscardsGame() {
       setScoreSubmitted(false);
       setSubmitError(null);
 
+      persistActiveRound(null);
+
+      // Only post-rebalance rounds record into the fresh best scores, history, and leaderboard
+      if ((finalState.balanceVersion ?? 1) !== CURRENT_BALANCE_VERSION) {
+        return;
+      }
+
       // Update history & meta
       setHistory((prev) => {
         const next = [summary, ...prev].slice(0, 40);
@@ -577,8 +594,6 @@ export function DiscardsGame() {
         return next;
       });
 
-      persistActiveRound(null);
-
       // Auto-submit for signed-in users with a display name
       if (signedIn && displayName.trim()) {
         void fetch("/api/leaderboard", {
@@ -586,6 +601,7 @@ export function DiscardsGame() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             roundId: summary.id,
+            balanceVersion: CURRENT_BALANCE_VERSION,
             courseId: summary.courseId,
             dailyDate: summary.dailyDate,
             totalStrokes: summary.totalStrokes,
@@ -727,6 +743,7 @@ export function DiscardsGame() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           roundId: summary.id,
+          balanceVersion: summary.balanceVersion ?? CURRENT_BALANCE_VERSION,
           courseId: summary.courseId,
           dailyDate: summary.dailyDate,
           totalStrokes: summary.totalStrokes,
