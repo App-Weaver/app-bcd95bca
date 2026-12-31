@@ -906,7 +906,7 @@ export function DiscardsGame() {
   return (
     <div
       style={{ backgroundColor: mapTheme.backdrop }}
-      className="relative h-[100dvh] w-full overflow-hidden text-slate-900"
+      className="relative h-[100dvh] w-full overflow-hidden text-[#2B2A24]"
     >
       {/* Full-Screen Edge-to-Edge Interactive Top-Down Hole Map */}
       <HoleMap
@@ -945,32 +945,34 @@ export function DiscardsGame() {
                 type="button"
                 onClick={requestOpenCourseSelect}
                 title={`Current course: ${course.name} — tap to choose another course`}
-                className="wpa-display flex items-center gap-1 rounded-[3px] border border-[#2B2A24] bg-[#345641] px-2 py-1 text-[#F4EFE1] transition hover:bg-[#1F352B] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none"
+                className="wpa-display flex items-center gap-1 rounded-[3px] border border-[#2B2A24] bg-[#345641] px-1.5 py-1 text-[#F4EFE1] transition hover:bg-[#1F352B] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none sm:px-2"
               >
                 <Compass className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span className="max-w-[82px] truncate sm:max-w-[120px]">{course.shortName}</span>
+                <span className="max-w-[74px] truncate sm:max-w-[120px]">{course.shortName}</span>
               </button>
               {round.courseId !== "daily-9" && (
                 <button
                   type="button"
                   onClick={() => requestCourseSwitch("daily-9")}
+                  aria-label="Play Daily 9"
+                  title="Play Daily 9"
                   className="wpa-display flex items-center gap-0.5 rounded-[3px] px-1.5 py-1 text-[#2B2A24] transition hover:bg-[#D5C5A3] focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none sm:gap-1 sm:px-2"
                 >
                   <Calendar className="h-3 w-3" />
-                  Daily
+                  <span className="hidden sm:inline">Daily</span>
                 </button>
               )}
             </div>
           </div>
 
           {/* Center: Hole / Par / Shot / Scorecard Pill */}
-          <div className="wpa-tag pointer-events-auto flex items-center gap-2 px-2.5 py-1 text-xs">
+          <div className="wpa-tag pointer-events-auto flex items-center gap-1.5 px-2 py-1 text-xs sm:gap-2 sm:px-2.5">
             <div className="leading-tight">
-              <div className="wpa-display text-xs font-bold text-[#1F352B] sm:text-sm">
+              <div className="wpa-display whitespace-nowrap text-xs font-bold text-[#1F352B] sm:text-sm">
                 H{currentHole.number}
                 <span className="hidden text-[#345641] md:inline"> · {currentHole.name}</span>
               </div>
-              <div className="tabular-nums text-[10px] font-semibold text-[#345641]">
+              <div className="tabular-nums whitespace-nowrap text-[10px] font-semibold text-[#345641]">
                 Par {currentHole.par} · Shot {round.holeStrokes + (round.status === "playing" ? 1 : 0)}
               </div>
             </div>
@@ -1138,7 +1140,7 @@ export function DiscardsGame() {
 
         {/* Non-blocking Floating Resume Saved Round or Midnight Rollover Notices */}
         {resumableRound && (
-          <div className="pointer-events-auto mx-auto flex w-full max-w-lg items-center justify-between gap-2 rounded-xl border border-amber-300/60 bg-amber-100/95 px-3 py-1.5 text-xs font-semibold text-amber-950 shadow-lg backdrop-blur-md">
+          <div className="wpa-tag pointer-events-auto mx-auto flex w-full max-w-lg items-center justify-between gap-2 bg-[#D8A24A] px-3 py-1.5 text-xs font-bold text-[#2B2A24]">
             <span>
               Unfinished {getCourseName(resumableRound.courseId, resumableRound.dailyDate)} round on
               Hole {resumableRound.holeIndex + 1}.
@@ -1150,7 +1152,7 @@ export function DiscardsGame() {
                   setRound(resumableRound);
                   setResumableRound(null);
                 }}
-                className="rounded-lg bg-amber-800 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-amber-900"
+                className="wpa-display rounded-[4px] border border-[#2B2A24] bg-[#C9683A] px-2.5 py-1 text-[11px] font-bold text-[#F4EFE1] hover:bg-[#B24C2B]"
               >
                 Resume
               </button>
@@ -1160,7 +1162,7 @@ export function DiscardsGame() {
                   setResumableRound(null);
                   persistActiveRound(null);
                 }}
-                className="rounded-lg px-1.5 py-1 text-[11px] text-amber-800 hover:bg-amber-200"
+                className="wpa-display rounded-[4px] border border-[#2B2A24]/40 bg-[#F4EFE1] px-2 py-1 text-[11px] font-bold text-[#2B2A24] hover:bg-[#E6DEC8]"
               >
                 Dismiss
               </button>
@@ -1169,12 +1171,12 @@ export function DiscardsGame() {
         )}
 
         {dailyRolloverNotice && (
-          <div className="pointer-events-auto mx-auto flex w-full max-w-lg items-center justify-between gap-2 rounded-xl border border-cyan-300/60 bg-cyan-100/95 px-3 py-1.5 text-xs font-semibold text-cyan-950 shadow-lg backdrop-blur-md">
+          <div className="wpa-tag pointer-events-auto mx-auto flex w-full max-w-lg items-center justify-between gap-2 bg-[#7AA1AD] px-3 py-1.5 text-xs font-bold text-[#1F352B]">
             <span>New local day ({localDateKey})! Today&apos;s Daily 9 challenge is live.</span>
             <button
               type="button"
               onClick={() => startFreshRound("daily-9")}
-              className="rounded-lg bg-cyan-800 px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-cyan-900"
+              className="wpa-display rounded-[4px] border border-[#2B2A24] bg-[#1F352B] px-2.5 py-1 text-[11px] font-bold text-[#F4EFE1] hover:bg-[#345641]"
             >
               Play Today&apos;s Daily 9
             </button>
@@ -1188,14 +1190,14 @@ export function DiscardsGame() {
           role="status"
           aria-live="polite"
           style={{ bottom: `${dockHeight + 10}px` }}
-          className={`pointer-events-auto absolute left-2.5 right-14 z-20 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-bold shadow-lg backdrop-blur-md animate-notice-in sm:right-auto sm:max-w-md ${
+          className={`animate-notice-in pointer-events-auto absolute left-2.5 right-14 z-20 flex items-center justify-between gap-2 rounded-[5px] border-2 border-[#2B2A24] px-3 py-2 text-xs font-bold shadow-[3px_3px_0_#1F352B] sm:right-auto sm:max-w-md ${
             statusBanner.tone === "ob"
-              ? "border-rose-300 bg-rose-950/90 text-rose-100"
+              ? "bg-[#B24C2B] text-[#F4EFE1]"
               : statusBanner.tone === "warn"
-                ? "border-amber-300 bg-amber-950/90 text-amber-100"
+                ? "bg-[#D8A24A] text-[#2B2A24]"
                 : statusBanner.tone === "good"
-                  ? "border-emerald-300 bg-emerald-950/90 text-emerald-100"
-                  : "border-white/20 bg-slate-950/85 text-white"
+                  ? "bg-[#A7B57E] text-[#1F352B]"
+                  : "bg-[#F4EFE1] text-[#2B2A24]"
           }`}
         >
           <span>{statusBanner.text}</span>
@@ -1203,7 +1205,7 @@ export function DiscardsGame() {
             type="button"
             onClick={() => setStatusBanner(null)}
             aria-label="Dismiss status"
-            className="shrink-0 rounded p-0.5 opacity-75 hover:opacity-100"
+            className="shrink-0 rounded-[3px] p-0.5 opacity-80 hover:opacity-100"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -1278,27 +1280,27 @@ export function DiscardsGame() {
           role="dialog"
           aria-modal="true"
           aria-label="Current Scorecard"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F352B]/75 p-4"
         >
-          <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl animate-notice-in">
+          <div className="animate-notice-in w-full max-w-md rounded-[6px] border-2 border-[#2B2A24] bg-[#F4EFE1] p-5 text-[#2B2A24] shadow-[5px_5px_0_#1F352B]">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-base font-black text-slate-900">{course.name} Scorecard</h2>
-                <p className="text-xs text-slate-500">{course.subtitle}</p>
+                <h2 className="wpa-display text-lg font-bold text-[#1F352B]">{course.name} Scorecard</h2>
+                <p className="text-xs font-semibold text-[#4E7454]">{course.subtitle}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setScorecardDrawerOpen(false)}
                 aria-label="Close scorecard"
-                className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 hover:bg-stone-100"
+                className="flex h-9 w-9 items-center justify-center rounded-[4px] border border-[#2B2A24] bg-[#E6DEC8] text-[#2B2A24] hover:bg-[#D5C5A3]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="mt-4 overflow-x-auto rounded-xl border border-stone-200">
-              <table className="w-full text-center text-xs">
-                <thead className="bg-stone-100 text-[10px] font-bold uppercase text-slate-500">
+            <div className="mt-4 overflow-x-auto rounded-[5px] border-[1.5px] border-[#2B2A24]">
+              <table className="tabular-nums w-full text-center text-xs">
+                <thead className="wpa-display bg-[#345641] text-[10px] font-bold text-[#F4EFE1]">
                   <tr>
                     <th className="px-2 py-2 text-left">Hole</th>
                     {course.holes.map((h) => (
@@ -1308,21 +1310,21 @@ export function DiscardsGame() {
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-200 font-semibold">
-                  <tr>
-                    <td className="px-2 py-1.5 text-left text-slate-500">Par</td>
+                <tbody className="divide-y divide-[#2B2A24]/25 bg-[#F4EFE1] font-semibold">
+                  <tr className="bg-[#E6DEC8]">
+                    <td className="px-2 py-1.5 text-left font-bold text-[#345641]">Par</td>
                     {course.holes.map((h) => (
-                      <td key={h.number} className="px-1 py-1.5 text-slate-600">
+                      <td key={h.number} className="px-1 py-1.5 text-[#2B2A24]">
                         {h.par}
                       </td>
                     ))}
                   </tr>
                   <tr>
-                    <td className="px-2 py-2 text-left text-slate-900">Score</td>
+                    <td className="px-2 py-2 text-left font-extrabold text-[#1F352B]">Score</td>
                     {course.holes.map((h) => {
                       const entry = round.holeScores.find((s) => s.holeNumber === h.number);
                       return (
-                        <td key={h.number} className="px-1 py-2 font-bold text-slate-900">
+                        <td key={h.number} className="px-1 py-2 font-bold text-[#1F352B]">
                           {entry ? entry.strokes : h.number === currentHole.number ? "·" : "—"}
                         </td>
                       );
@@ -1332,12 +1334,11 @@ export function DiscardsGame() {
               </table>
             </div>
 
-            <p className="mt-3 text-xs text-slate-500">
-              Tip: Use keyboard <kbd className="rounded bg-stone-100 px-1 font-mono">←/→</kbd> to aim
-              (hold <kbd className="rounded bg-stone-100 px-1 font-mono">Shift</kbd> for ±10°),{" "}
-              <kbd className="rounded bg-stone-100 px-1 font-mono">1–5</kbd> for cards,{" "}
-              <kbd className="rounded bg-stone-100 px-1 font-mono">Q/W/E</kbd> for effects, and{" "}
-              <kbd className="rounded bg-stone-100 px-1 font-mono">Space</kbd> to throw.
+            <p className="mt-3 text-xs font-medium text-[#345641]">
+              Tip: Use keyboard <kbd className="rounded-[3px] border border-[#2B2A24]/40 bg-[#E6DEC8] px-1 font-mono text-[#2B2A24]">←/→</kbd> to aim
+              (hold <kbd className="rounded-[3px] border border-[#2B2A24]/40 bg-[#E6DEC8] px-1 font-mono text-[#2B2A24]">Shift</kbd> for ±10°),{" "}
+              <kbd className="rounded-[3px] border border-[#2B2A24]/40 bg-[#E6DEC8] px-1 font-mono text-[#2B2A24]">1–7</kbd> for cards,{" "}
+              <kbd className="rounded-[3px] border border-[#2B2A24]/40 bg-[#E6DEC8] px-1 font-mono text-[#2B2A24]">Space</kbd> to throw.
             </p>
           </div>
         </div>
@@ -1349,10 +1350,10 @@ export function DiscardsGame() {
           role="dialog"
           aria-modal="true"
           aria-label="Confirm action"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F352B]/80 p-4"
         >
-          <div className="w-full max-w-sm rounded-2xl border border-stone-200 bg-white p-5 shadow-2xl animate-notice-in">
-            <h2 className="text-base font-black text-slate-900">
+          <div className="animate-notice-in w-full max-w-sm rounded-[6px] border-2 border-[#2B2A24] bg-[#F4EFE1] p-5 text-[#2B2A24] shadow-[5px_5px_0_#1F352B]">
+            <h2 className="wpa-display text-lg font-bold text-[#1F352B]">
               {confirmAction.kind === "restart_hole"
                 ? `Restart Hole ${currentHole.number} on ${course.name}?`
                 : confirmAction.kind === "forfeit_round"
@@ -1363,7 +1364,7 @@ export function DiscardsGame() {
                       ? `Switch from ${course.name} to ${getCourseName(confirmAction.target)}?`
                       : `Restart Full Round on ${course.name}?`}
             </h2>
-            <p className="mt-1.5 text-xs text-slate-600">
+            <p className="mt-1.5 text-xs font-medium text-[#2B2A24]/90">
               {confirmAction.kind === "restart_hole"
                 ? `Your strokes on Hole ${currentHole.number} of ${course.name} will reset to 0.`
                 : confirmAction.kind === "open_course_select"
@@ -1376,14 +1377,14 @@ export function DiscardsGame() {
               <button
                 type="button"
                 onClick={() => setConfirmAction(null)}
-                className="h-10 rounded-xl border border-stone-300 px-4 text-xs font-bold text-slate-700 hover:bg-stone-50"
+                className="wpa-tag wpa-display h-10 px-4 text-xs font-bold hover:bg-[#E6DEC8]"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmAction}
-                className="h-10 rounded-xl bg-rose-600 px-4 text-xs font-extrabold text-white hover:bg-rose-700"
+                className="wpa-display h-10 rounded-[5px] border-2 border-[#2B2A24] bg-[#B24C2B] px-4 text-xs font-bold text-[#F4EFE1] shadow-[2px_2px_0_#1F352B] hover:bg-[#C9683A]"
               >
                 Confirm
               </button>

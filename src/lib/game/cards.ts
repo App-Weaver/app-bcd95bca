@@ -4,33 +4,33 @@ export const DISC_LABELS: Record<DiscType, { label: string; short: string; color
   distance_driver: {
     label: "Distance Driver",
     short: "Driver",
-    color: "#dc2626",
-    bg: "#fef2f2",
-    border: "#fca5a5",
+    color: "#B24C2B",
+    bg: "#E6DEC8",
+    border: "#C9683A",
     shape: "diamond",
   },
   fairway_driver: {
     label: "Fairway Driver",
     short: "Fairway",
-    color: "#d97706",
-    bg: "#fffbeb",
-    border: "#fcd34d",
+    color: "#C68E3F",
+    bg: "#E6DEC8",
+    border: "#D8A24A",
     shape: "hex",
   },
   mid_range: {
     label: "Mid-Range",
     short: "Mid",
-    color: "#0284c7",
-    bg: "#f0f9ff",
-    border: "#7dd3fc",
+    color: "#4F7B8A",
+    bg: "#E6DEC8",
+    border: "#7AA1AD",
     shape: "square",
   },
   putter: {
     label: "Putter",
     short: "Putter",
-    color: "#15803d",
-    bg: "#f0fdf4",
-    border: "#86efac",
+    color: "#345641",
+    bg: "#E6DEC8",
+    border: "#75966B",
     shape: "circle",
   },
 };
@@ -449,18 +449,18 @@ export function drawUpToHandSize(
 export function getEffectAccent(kind: EffectKind): { bg: string; border: string; text: string } {
   switch (kind) {
     case "long_run_up":
-      return { bg: "#fef2f2", border: "#fca5a5", text: "#b91c1c" };
+      return { bg: "#E6DEC8", border: "#B24C2B", text: "#B24C2B" };
     case "tailwind_surge":
     case "calm_breeze":
     case "crosswind_twist":
-      return { bg: "#ecfeff", border: "#67e8f9", text: "#0e7490" };
+      return { bg: "#E6DEC8", border: "#4F7B8A", text: "#4F7B8A" };
     case "ground_roller":
-      return { bg: "#fff7ed", border: "#fdba74", text: "#c2410c" };
+      return { bg: "#E6DEC8", border: "#C9683A", text: "#C9683A" };
     case "laser_focus":
-      return { bg: "#eef2ff", border: "#a5b4fc", text: "#4338ca" };
+      return { bg: "#E6DEC8", border: "#1F352B", text: "#1F352B" };
     case "tree_shield":
-      return { bg: "#f0fdf4", border: "#86efac", text: "#15803d" };
+      return { bg: "#E6DEC8", border: "#345641", text: "#345641" };
     case "chain_magnet":
-      return { bg: "#fefce8", border: "#fde047", text: "#a16207" };
+      return { bg: "#E6DEC8", border: "#C68E3F", text: "#C68E3F" };
   }
 }

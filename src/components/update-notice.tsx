@@ -44,13 +44,13 @@ export function UpdateNotice() {
     <div
       role="status"
       aria-live="polite"
-      className="animate-notice-in fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 shadow-lg"
+      className="wpa-tag animate-notice-in fixed right-4 bottom-4 z-50 flex items-center gap-3 px-4 py-3 text-sm text-[#2B2A24]"
     >
-      <span className="font-medium">An update is available.</span>
+      <span className="font-bold">An update is available.</span>
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 active:scale-95"
+        className="wpa-cta wpa-display px-3 py-1.5 text-xs font-bold transition"
       >
         Refresh
       </button>
@@ -58,7 +58,7 @@ export function UpdateNotice() {
         type="button"
         onClick={() => setDismissed(true)}
         aria-label="Dismiss update notice"
-        className="rounded-md px-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"
+        className="rounded-[4px] border border-[#2B2A24]/30 bg-[#E6DEC8] px-1.5 font-bold text-[#2B2A24] transition hover:bg-[#D5C5A3]"
       >
         ×
       </button>

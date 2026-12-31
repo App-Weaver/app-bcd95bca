@@ -12,7 +12,7 @@ type AuthFormProps = {
 };
 
 const inputClass =
-  "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none";
+  "w-full rounded-[4px] border-[1.5px] border-[#2B2A24] bg-[#F4EFE1] px-3 py-2 text-sm font-medium text-[#2B2A24] placeholder:text-[#4E7454] focus:border-[#C9683A] focus:ring-2 focus:ring-[#C9683A]/30 focus:outline-none";
 
 export function AuthForm({ configured, initialMode = "sign-in", redirectTo = "/" }: AuthFormProps) {
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -25,7 +25,10 @@ export function AuthForm({ configured, initialMode = "sign-in", redirectTo = "/"
 
   if (!configured) {
     return (
-      <p role="status" className="max-w-sm text-center text-sm text-slate-600">
+      <p
+        role="status"
+        className="wpa-tag max-w-sm px-5 py-4 text-center text-sm font-semibold text-[#2B2A24]"
+      >
         Sign-in isn&apos;t set up yet. Set NEON_AUTH_BASE_URL and NEON_AUTH_COOKIE_SECRET to enable it.
       </p>
     );
@@ -82,20 +85,22 @@ export function AuthForm({ configured, initialMode = "sign-in", redirectTo = "/"
   }
 
   return (
-    <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-      <h1 className="mb-4 text-lg font-semibold">{mode === "sign-in" ? "Sign in" : "Create an account"}</h1>
+    <div className="w-full max-w-sm rounded-[6px] border-2 border-[#2B2A24] bg-[#F4EFE1] p-6 text-[#2B2A24] shadow-[5px_5px_0_#2B2A24]">
+      <h1 className="wpa-display mb-4 text-xl font-bold text-[#1F352B]">
+        {mode === "sign-in" ? "Sign in" : "Create an account"}
+      </h1>
       <button
         type="button"
         onClick={() => void handleGoogle()}
         disabled={pending !== null}
-        className="w-full rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium transition hover:bg-slate-50 active:scale-[0.99] disabled:opacity-60"
+        className="wpa-display w-full rounded-[5px] border-[1.5px] border-[#2B2A24] bg-[#E6DEC8] px-4 py-2.5 text-sm font-bold text-[#1F352B] shadow-[2px_2px_0_#1F352B] transition hover:bg-[#D5C5A3] active:translate-y-[1px] disabled:opacity-60"
       >
         {pending === "google" ? "Redirecting…" : "Continue with Google"}
       </button>
-      <div className="my-4 flex items-center gap-3 text-xs text-slate-400">
-        <span className="h-px flex-1 bg-slate-200" />
+      <div className="wpa-display my-4 flex items-center gap-3 text-xs font-bold text-[#4E7454]">
+        <span className="h-[1.5px] flex-1 bg-[#2B2A24]/25" />
         or
-        <span className="h-px flex-1 bg-slate-200" />
+        <span className="h-[1.5px] flex-1 bg-[#2B2A24]/25" />
       </div>
       <form onSubmit={(event) => void handleEmail(event)} className="space-y-3">
         {mode === "sign-up" && (
@@ -129,12 +134,12 @@ export function AuthForm({ configured, initialMode = "sign-in", redirectTo = "/"
           onChange={(event) => setPassword(event.target.value)}
           className={inputClass}
         />
-        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-        {info && <p role="status" className="text-sm text-emerald-700">{info}</p>}
+        {error && <p role="alert" className="text-sm font-bold text-[#B24C2B]">{error}</p>}
+        {info && <p role="status" className="text-sm font-bold text-[#345641]">{info}</p>}
         <button
           type="submit"
           disabled={pending !== null}
-          className="w-full rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 active:scale-[0.99] disabled:opacity-60"
+          className="wpa-cta wpa-display w-full px-4 py-2.5 text-sm font-bold transition disabled:opacity-60"
         >
           {pending === "email" ? "Please wait…" : mode === "sign-in" ? "Sign in" : "Create account"}
         </button>
@@ -145,7 +150,7 @@ export function AuthForm({ configured, initialMode = "sign-in", redirectTo = "/"
           setMode(mode === "sign-in" ? "sign-up" : "sign-in");
           setError(null);
         }}
-        className="mt-4 text-sm text-slate-600 hover:underline"
+        className="mt-4 text-sm font-bold text-[#345641] hover:underline"
       >
         {mode === "sign-in" ? "Need an account? Sign up" : "Have an account? Sign in"}
       </button>

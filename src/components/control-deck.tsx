@@ -282,24 +282,24 @@ export function ControlDeck({
   return (
     <section
       aria-label="Shot aim controls and 7-card hand"
-      className="pointer-events-none relative flex w-full flex-col justify-end bg-gradient-to-t from-slate-950/92 via-slate-950/55 to-transparent px-2 pt-2 pb-[max(0.45rem,env(safe-area-inset-bottom))] md:px-4"
+      className="pointer-events-none relative flex w-full flex-col justify-end bg-gradient-to-t from-[#1F352B]/90 via-[#1F352B]/45 to-transparent px-2 pt-2 pb-[max(0.45rem,env(safe-area-inset-bottom))] md:px-4"
     >
       {/* Optional AI Caddy tip */}
       {caddyMessage && (
         <div className="pointer-events-auto mx-auto mb-2 w-full max-w-xl">
           <div
             role="status"
-            className="animate-notice-in flex items-start justify-between gap-2 rounded-xl border border-emerald-300/60 bg-slate-950/95 px-3 py-2 text-xs text-emerald-50 shadow-xl backdrop-blur-md"
+            className="wpa-tag animate-notice-in flex items-start justify-between gap-2 px-3 py-2 text-xs text-[#2B2A24]"
           >
             <div className="leading-snug">
-              <span className="font-extrabold text-emerald-300">AI Caddy: </span>
-              <span>{caddyMessage}</span>
+              <span className="wpa-display font-bold text-[#C9683A]">AI Caddy · </span>
+              <span className="font-semibold">{caddyMessage}</span>
             </div>
             <button
               type="button"
               onClick={onClearCaddy}
               aria-label="Dismiss AI Caddy tip"
-              className="shrink-0 rounded-md p-1 text-emerald-200 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
+              className="shrink-0 rounded-[4px] border border-[#2B2A24]/30 bg-[#E6DEC8] p-1 text-[#2B2A24] hover:bg-[#D5C5A3] focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -313,7 +313,7 @@ export function ControlDeck({
           <div
             role="region"
             aria-label={`Inspecting ${inspectedCard.cardType === "disc" ? inspectedCard.shortName : inspectedCard.name}`}
-            className="animate-card-rise w-full rounded-2xl border-2 border-amber-300 shadow-[0_18px_40px_rgba(2,6,23,0.75)]"
+            className="animate-card-rise w-full overflow-hidden rounded-[6px] border-2 border-[#D8A24A] bg-[#1F352B] shadow-[4px_4px_0_#1F352B]"
           >
             <div className="h-[224px] w-full">
               {inspectedCard.cardType === "disc" ? (
@@ -329,7 +329,7 @@ export function ControlDeck({
               )}
             </div>
 
-            <div className="rounded-b-2xl bg-slate-950/95 px-3 py-1.5 text-center text-[11px] font-bold text-slate-300">
+            <div className="wpa-display bg-[#1F352B] px-3 py-1.5 text-center text-[10px] font-bold text-[#F4EFE1]">
               Release to close · Tap card to pick
             </div>
           </div>
@@ -375,10 +375,10 @@ export function ControlDeck({
             {/* Armed Effect Pill with obvious Drop button (at most 1 armed at a time) */}
             {selectedEffect && selectedEffectAccent && (
               <div
-                className="flex min-h-[40px] min-w-0 items-center gap-1.5 rounded-xl border-2 pr-1 pl-2 text-xs font-black shadow-md"
+                className="wpa-tag flex min-h-[40px] min-w-0 items-center gap-1.5 pr-1 pl-2 text-xs font-extrabold"
                 style={{
                   backgroundColor: selectedEffectAccent.bg,
-                  borderColor: selectedEffectAccent.text,
+                  borderColor: "#2B2A24",
                   color: selectedEffectAccent.text,
                 }}
               >
@@ -387,7 +387,7 @@ export function ControlDeck({
                   color={selectedEffectAccent.text}
                   className="h-4 w-4 shrink-0"
                 />
-                <span className="truncate">
+                <span className="wpa-display truncate text-xs">
                   {selectedEffect.name} ({selectedEffect.shortTag})
                 </span>
                 <button
@@ -395,7 +395,7 @@ export function ControlDeck({
                   onClick={handleDropEffect}
                   disabled={disabled}
                   aria-label={`Drop armed effect ${selectedEffect.name}`}
-                  className="flex h-7 shrink-0 items-center gap-0.5 rounded-lg bg-white/85 px-1.5 text-[11px] font-black text-slate-900 transition hover:bg-white active:scale-95 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none"
+                  className="wpa-display flex h-7 shrink-0 items-center gap-0.5 rounded-[4px] border border-[#2B2A24] bg-[#F4EFE1] px-1.5 text-[10px] font-bold text-[#2B2A24] transition hover:bg-[#D5C5A3] active:translate-y-[1px] focus-visible:ring-2 focus-visible:ring-[#C9683A] focus-visible:outline-none"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                   Drop
@@ -569,19 +569,19 @@ export function ControlDeck({
                     transform: `translateY(${isInspected ? -8 : yOff}px) rotate(${rot}deg)`,
                     zIndex: isInspected ? 30 : isSelected || isArmed ? 20 : 10 + idx,
                   }}
-                  className={`card-no-select relative -mx-2 h-[104px] w-[66px] shrink-0 select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
+                  className={`card-no-select relative -mx-2 h-[104px] w-[66px] shrink-0 select-none transition-transform duration-150 ease-out active:scale-95 disabled:opacity-55 focus-visible:z-40 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:outline-none ${
                     card.cardType === "effect"
                       ? isArmed
                         ? "card-effect-selected"
-                        : "drop-shadow-md"
-                      : "rounded-xl"
+                        : "drop-shadow-[2px_2px_0_#1F352B]"
+                      : "rounded-[6px]"
                   } ${
                     card.cardType === "disc"
                       ? isSelected
-                        ? "ring-2 ring-amber-300 shadow-[0_8px_22px_rgba(16,185,129,0.55)]"
+                        ? "ring-2 ring-[#D8A24A] shadow-[3px_3px_0_#C9683A]"
                         : isInspected
-                          ? "ring-2 ring-white shadow-xl"
-                          : "shadow-lg ring-1 ring-black/35"
+                          ? "ring-2 ring-[#F4EFE1] shadow-[3px_3px_0_#1F352B]"
+                          : "shadow-[2px_2px_0_#1F352B]"
                       : ""
                   }`}
                 >
@@ -618,17 +618,17 @@ export function ControlDeck({
                   disabled={disabled}
                   aria-pressed={isSelected || isArmed}
                   aria-label={getCardAriaLabel(card, idx, isSelected, isArmed)}
-                  className={`card-no-select group relative h-[204px] w-full text-left select-none transition duration-150 ease-out active:scale-[0.98] disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 focus-visible:outline-none ${
+                  className={`card-no-select group relative h-[204px] w-full text-left select-none transition duration-150 ease-out active:translate-y-0 disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-[#D8A24A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1F352B] focus-visible:outline-none ${
                     card.cardType === "effect"
                       ? isArmed
-                        ? "card-effect-selected -translate-y-1"
-                        : "drop-shadow-lg hover:-translate-y-1"
-                      : "rounded-2xl"
+                        ? "card-effect-selected -translate-y-1.5"
+                        : "drop-shadow-[2px_3px_0_#1F352B] hover:-translate-y-1"
+                      : "rounded-[6px]"
                   } ${
                     card.cardType === "disc"
                       ? isSelected
-                        ? "ring-2 ring-amber-300 shadow-[0_0_0_2px_rgba(16,185,129,0.9),0_12px_28px_rgba(6,78,59,0.65)]"
-                        : "shadow-lg ring-1 ring-white/25 hover:-translate-y-1 hover:ring-emerald-300"
+                        ? "-translate-y-1.5 ring-2 ring-[#D8A24A] shadow-[3px_4px_0_#C9683A]"
+                        : "shadow-[2px_3px_0_#1F352B] hover:-translate-y-1 hover:ring-2 hover:ring-[#D8A24A]/80"
                       : ""
                   }`}
                 >
