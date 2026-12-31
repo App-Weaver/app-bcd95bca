@@ -2,7 +2,14 @@ import { createInitialDeck, drawUpToHandSize } from "./cards";
 import { getCourse, isValidCourseId } from "./courses";
 import { createSeededRng, getLocalDateKey } from "./daily";
 import { angleBetween } from "./physics";
-import type { CourseId, HoleScoreEntry, MetaProgress, RoundState, SavedRoundSummary } from "./types";
+import type {
+  CourseId,
+  HandCard,
+  HoleScoreEntry,
+  MetaProgress,
+  RoundState,
+  SavedRoundSummary,
+} from "./types";
 import { createEmptyMeta, normalizeMeta } from "./meta";
 
 export function createNewRound(courseId: CourseId, dailyDate?: string): RoundState {
@@ -79,17 +86,24 @@ export function advanceToHole(state: RoundState, nextHoleIndex: number): RoundSt
   };
 }
 
+export function hasOnlyEffectCards(hand: HandCard[]): boolean {
+  return hand.length > 0 && hand.every((card) => card.cardType === "effect");
+}
+
 export function discardHandAndRedraw(
   state: RoundState,
   rng: () => number = Math.random,
-): { nextState: RoundState; reshuffled: boolean } {
+): { nextState: RoundState; reshuffled: boolean; penaltyStrokes: number } {
+  const penaltyStrokes = hasOnlyEffectCards(state.hand) ? 0 : 1;
   const nextDiscard = [...state.discard, ...state.hand];
   const drawn = drawUpToHandSize([], state.deck, nextDiscard, 5, rng);
 
   return {
     reshuffled: drawn.reshuffled,
+    penaltyStrokes,
     nextState: {
       ...state,
+      holeStrokes: state.holeStrokes + penaltyStrokes,
       hand: drawn.hand,
       deck: drawn.deck,
       discard: drawn.discard,

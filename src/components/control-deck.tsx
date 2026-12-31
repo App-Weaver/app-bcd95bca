@@ -418,20 +418,47 @@ export function ControlDeck({
               </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setInspectedCardId(null);
-                onDiscardHand();
-              }}
-              disabled={disabled}
-              title="Discard current hand and draw 5 new cards"
-              aria-label="Discard hand and draw 5 new cards"
-              className="flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-xl border border-amber-300/40 bg-slate-900/92 px-2.5 text-xs font-extrabold text-amber-200 transition hover:bg-slate-800 active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none"
-            >
-              <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Redraw</span>
-            </button>
+            {(() => {
+              const isFreeRedraw =
+                hand.length > 0 && hand.every((card) => card.cardType === "effect");
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInspectedCardId(null);
+                    onDiscardHand();
+                  }}
+                  disabled={disabled}
+                  title={
+                    isFreeRedraw
+                      ? "Only effect cards in hand — discard hand and draw 5 new cards for free"
+                      : "Discard current hand and draw 5 new cards (+1 stroke penalty)"
+                  }
+                  aria-label={
+                    isFreeRedraw
+                      ? "Redraw hand for free (only effect cards in hand)"
+                      : "Redraw hand (+1 stroke penalty)"
+                  }
+                  className={`flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-xl border px-2.5 text-xs font-extrabold transition active:scale-95 disabled:opacity-45 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none ${
+                    isFreeRedraw
+                      ? "border-emerald-300/50 bg-emerald-950/92 text-emerald-100 hover:bg-emerald-900"
+                      : "border-amber-300/40 bg-slate-900/92 text-amber-200 hover:bg-slate-800"
+                  }`}
+                >
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Redraw</span>
+                  <span
+                    className={`rounded px-1 py-0.5 text-[10px] leading-none font-black ${
+                      isFreeRedraw
+                        ? "bg-emerald-400/25 text-emerald-200"
+                        : "bg-amber-400/20 text-amber-300"
+                    }`}
+                  >
+                    {isFreeRedraw ? "Free" : "+1"}
+                  </span>
+                </button>
+              );
+            })()}
 
             <button
               type="button"

@@ -334,15 +334,24 @@ export function DiscardsGame() {
     playCardSelect(false);
     setResumableRound(null);
     setCaddyMessage(null);
-    const { nextState, reshuffled } = discardHandAndRedraw(round);
+    const { nextState, reshuffled, penaltyStrokes } = discardHandAndRedraw(round);
     setRound(nextState);
     persistActiveRound(nextState);
-    setStatusBanner({
-      text: reshuffled
-        ? "Discarded hand, reshuffled deck, and drew 5 new cards."
-        : "Discarded hand and drew 5 new cards.",
-      tone: "neutral",
-    });
+    if (penaltyStrokes > 0) {
+      setStatusBanner({
+        text: reshuffled
+          ? "Redrew 5 cards (+1 stroke penalty; deck reshuffled)."
+          : "Redrew 5 cards (+1 stroke penalty).",
+        tone: "warn",
+      });
+    } else {
+      setStatusBanner({
+        text: reshuffled
+          ? "Free redraw (effects only) — reshuffled deck and drew 5 new cards."
+          : "Free redraw (effects only) — drew 5 new cards.",
+        tone: "neutral",
+      });
+    }
   }, [round, animatingThrow, persistActiveRound]);
 
   const handleAimChange = useCallback((newAngleRad: number) => {
