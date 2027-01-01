@@ -753,12 +753,67 @@ function applyHarderBalance(
   });
 }
 
+/**
+ * Deterministically removes `reductionFraction` (e.g. 0.2 = 20%) of trees located
+ * inside the fairway polygons across a course's 9 holes, spacing removals evenly
+ * from tee to green on each hole while leaving off-fairway woodland trees intact.
+ */
+function thinFairwayTrees(
+  holes: HoleDefinition[],
+  reductionFraction: number,
+): HoleDefinition[] {
+  let cumulativeExact = 0;
+  let cumulativeRemoved = 0;
+
+  return holes.map((hole) => {
+    const fairwayIndices: number[] = [];
+    hole.trees.forEach((tree, idx) => {
+      if (hole.fairways.some((fw) => pointInPolyLocal({ x: tree.x, y: tree.y }, fw))) {
+        fairwayIndices.push(idx);
+      }
+    });
+
+    cumulativeExact += fairwayIndices.length * reductionFraction;
+    const toRemove = Math.min(
+      fairwayIndices.length,
+      Math.max(0, Math.round(cumulativeExact) - cumulativeRemoved),
+    );
+    cumulativeRemoved += toRemove;
+
+    if (toRemove === 0) return hole;
+
+    // Sort fairway trees by distance from tee so removals are evenly distributed along the hole
+    const sortedByDist = [...fairwayIndices].sort((a, b) => {
+      const ta = hole.trees[a];
+      const tb = hole.trees[b];
+      const da = Math.hypot(ta.x - hole.tee.x, ta.y - hole.tee.y);
+      const db = Math.hypot(tb.x - hole.tee.x, tb.y - hole.tee.y);
+      return da - db;
+    });
+
+    const removeSet = new Set<number>();
+    for (let k = 0; k < toRemove; k += 1) {
+      const pick = Math.floor(((k + 0.5) * sortedByDist.length) / toRemove);
+      removeSet.add(sortedByDist[Math.min(sortedByDist.length - 1, pick)]);
+    }
+
+    return {
+      ...hole,
+      trees: hole.trees.filter((_, idx) => !removeSet.has(idx)),
+    };
+  });
+}
+
 function buildStandardCourseMap(
   applyRebalance: boolean,
 ): Record<StandardCourseId, CourseDefinition> {
   const prep = (holes: HoleDefinition[], id: StandardCourseId): HoleDefinition[] => {
     const base = applyRebalance ? applyHarderBalance(holes, id) : holes;
-    return populateRoughWoodlands(base, id);
+    const thinned =
+      id === "redwood-canyon-9" || id === "serpent-river-9"
+        ? thinFairwayTrees(base, 0.2)
+        : base;
+    return populateRoughWoodlands(thinned, id);
   };
 
   const withParSubtitle = (themeLabel: string, holes: HoleDefinition[]): string => {
