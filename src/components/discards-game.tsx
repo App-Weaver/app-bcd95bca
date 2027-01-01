@@ -37,6 +37,8 @@ import {
   createNewRound,
   discardHandAndRedraw,
   getOrCreateGuestId,
+  hasFreeRedrawCard,
+  hasOnlyEffectCards,
   isValidSharedDeckRound,
   loadGuestDisplayName,
   loadLocalActiveRound,
@@ -87,7 +89,9 @@ type ConfirmAction =
   | { kind: "restart_round" }
   | { kind: "forfeit_round" }
   | { kind: "open_course_select" }
-  | { kind: "switch_course"; target: CourseId };
+  | { kind: "switch_course"; target: CourseId }
+  | { kind: "redraw_hand" }
+  | { kind: "undo_throw"; undoCardId: string };
 
 export function DiscardsGame() {
   const [screen, setScreen] = useState<"select" | "play">("select");
@@ -451,6 +455,19 @@ export function DiscardsGame() {
     [round, animatingThrow, persistActiveRound],
   );
 
+  const requestDiscardHand = useCallback(() => {
+    if (round.status !== "playing" || animatingThrow) return;
+    setConfirmAction({ kind: "redraw_hand" });
+  }, [round.status, animatingThrow]);
+
+  const requestUndoThrow = useCallback(
+    (undoCardId: string) => {
+      if (round.status !== "playing" || animatingThrow || !round.lastThrowUndo) return;
+      setConfirmAction({ kind: "undo_throw", undoCardId });
+    },
+    [round.status, animatingThrow, round.lastThrowUndo],
+  );
+
   const handleAimChange = useCallback((newAngleRad: number) => {
     setTutorialStep((step) => (step === "aim_and_wind" ? "effect_or_throw" : step));
     setRound((prev) => ({ ...prev, aimAngleRad: newAngleRad }));
@@ -807,6 +824,10 @@ export function DiscardsGame() {
       setScreen("select");
     } else if (confirmAction.kind === "switch_course") {
       startFreshRound(confirmAction.target);
+    } else if (confirmAction.kind === "redraw_hand") {
+      handleDiscardHand();
+    } else if (confirmAction.kind === "undo_throw") {
+      handleUndoThrow(confirmAction.undoCardId);
     }
     setConfirmAction(null);
     setMenuOpen(false);
@@ -891,12 +912,18 @@ export function DiscardsGame() {
   // Keyboard controls for aim, card selection, and throw
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (confirmAction) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setConfirmAction(null);
+        }
+        return;
+      }
       if (
         screen !== "play" ||
         e.defaultPrevented ||
         clubhouseOpen ||
         scorecardDrawerOpen ||
-        confirmAction ||
         round.status !== "playing" ||
         animatingThrow
       ) {
@@ -1447,8 +1474,8 @@ export function DiscardsGame() {
           onSelectDisc={handleSelectDisc}
           onSelectEffect={handleSelectEffect}
           onThrow={handleThrow}
-          onUndoThrow={handleUndoThrow}
-          onDiscardHand={handleDiscardHand}
+          onUndoThrow={requestUndoThrow}
+          onDiscardHand={requestDiscardHand}
         />
       </div>
 
@@ -1561,54 +1588,99 @@ export function DiscardsGame() {
         </div>
       )}
 
-      {/* Restart / Forfeit / Switch Confirmation Dialog */}
-      {confirmAction && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm action"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F352B]/80 p-4"
-        >
-          <div className="animate-notice-in w-full max-w-sm rounded-[6px] border-2 border-[#2B2A24] bg-[#F4EFE1] p-5 text-[#2B2A24] shadow-[5px_5px_0_#1F352B]">
-            <h2 className="wpa-display text-lg font-bold text-[#1F352B]">
-              {confirmAction.kind === "restart_hole"
-                ? `Restart Hole ${currentHole.number} on ${course.name}?`
-                : confirmAction.kind === "forfeit_round"
-                  ? `Forfeit ${course.name} Round?`
-                  : confirmAction.kind === "open_course_select"
-                    ? `Leave ${course.name} for Course Select?`
-                    : confirmAction.kind === "switch_course"
-                      ? `Switch from ${course.name} to ${getCourseName(confirmAction.target)}?`
-                      : `Restart Full Round on ${course.name}?`}
-            </h2>
-            <p className="mt-1.5 text-xs font-medium text-[#2B2A24]/90">
-              {confirmAction.kind === "restart_hole"
-                ? `Your strokes on Hole ${currentHole.number} of ${course.name} will reset to 0.`
-                : confirmAction.kind === "open_course_select"
-                  ? `Your unfinished ${course.name} round stays saved so you can resume it from Course Select.`
-                  : confirmAction.kind === "forfeit_round"
-                    ? `Your current ${course.name} round progress will be discarded and you will return to Course Select.`
-                    : `Your current ${course.name} round progress will be discarded and a fresh 9-hole round will start.`}
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmAction(null)}
-                className="wpa-tag wpa-display h-10 px-4 text-xs font-bold hover:bg-[#E6DEC8]"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmAction}
-                className="wpa-display h-10 rounded-[5px] border-2 border-[#2B2A24] bg-[#B24C2B] px-4 text-xs font-bold text-[#F4EFE1] shadow-[2px_2px_0_#1F352B] hover:bg-[#C9683A]"
-              >
-                Confirm
-              </button>
+      {/* Restart / Forfeit / Switch / Redraw / Undo Confirmation Dialog */}
+      {confirmAction && (() => {
+        const onlyEffects = hasOnlyEffectCards(round.hand);
+        const usesFreeRedrawCard =
+          !onlyEffects && !round.hasRedrawnSinceLastThrow && hasFreeRedrawCard(round.hand);
+        const undoCardCount = round.lastThrowUndo?.playedCards.length ?? 1;
+
+        const title =
+          confirmAction.kind === "restart_hole"
+            ? `Restart Hole ${currentHole.number} on ${course.name}?`
+            : confirmAction.kind === "forfeit_round"
+              ? `Forfeit ${course.name} Round?`
+              : confirmAction.kind === "open_course_select"
+                ? `Leave ${course.name} for Course Select?`
+                : confirmAction.kind === "switch_course"
+                  ? `Switch from ${course.name} to ${getCourseName(confirmAction.target)}?`
+                  : confirmAction.kind === "redraw_hand"
+                    ? usesFreeRedrawCard
+                      ? "Play Free Redraw?"
+                      : "Redraw Your Hand?"
+                    : confirmAction.kind === "undo_throw"
+                      ? "Play Mulligan & Undo Last Throw?"
+                      : `Restart Full Round on ${course.name}?`;
+
+        const body =
+          confirmAction.kind === "restart_hole"
+            ? `Your strokes on Hole ${currentHole.number} of ${course.name} will reset to 0.`
+            : confirmAction.kind === "open_course_select"
+              ? `Your unfinished ${course.name} round stays saved so you can resume it from Course Select.`
+              : confirmAction.kind === "forfeit_round"
+                ? `Your current ${course.name} round progress will be discarded and you will return to Course Select.`
+                : confirmAction.kind === "redraw_hand"
+                  ? onlyEffects
+                    ? "Your current hand will be discarded and you will draw 7 new cards at no stroke penalty."
+                    : round.hasRedrawnSinceLastThrow
+                      ? "Your current hand will be discarded and you will draw 7 new cards with no extra stroke penalty."
+                      : usesFreeRedrawCard
+                        ? "Your current hand (including Free Redraw) will be discarded and you will draw 7 fresh cards at 0 stroke penalty."
+                        : "Your current hand will be discarded and you will draw 7 new cards for a +1 stroke penalty."
+                  : confirmAction.kind === "undo_throw"
+                    ? `Your last throw on Hole ${currentHole.number} will be undone, your previous lie and stroke count will be restored, and ${undoCardCount} thrown card${undoCardCount === 1 ? "" : "s"} will return to your hand.`
+                    : `Your current ${course.name} round progress will be discarded and a fresh 9-hole round will start.`;
+
+        const confirmLabel =
+          confirmAction.kind === "redraw_hand"
+            ? usesFreeRedrawCard
+              ? "Play Free Redraw"
+              : "Redraw"
+            : confirmAction.kind === "undo_throw"
+              ? "Undo Throw"
+              : "Confirm";
+
+        const confirmButtonClass =
+          confirmAction.kind === "undo_throw"
+            ? "wpa-display h-10 rounded-[5px] border-2 border-[#2B2A24] bg-[#A65A2A] px-4 text-xs font-bold text-[#F4EFE1] shadow-[2px_2px_0_#1F352B] transition hover:bg-[#B86A36] active:translate-x-[1px] active:translate-y-[1px]"
+            : confirmAction.kind === "redraw_hand" &&
+                (onlyEffects || round.hasRedrawnSinceLastThrow || usesFreeRedrawCard)
+              ? "wpa-display h-10 rounded-[5px] border-2 border-[#2B2A24] bg-[#345641] px-4 text-xs font-bold text-[#F4EFE1] shadow-[2px_2px_0_#1F352B] transition hover:bg-[#3F6950] active:translate-x-[1px] active:translate-y-[1px]"
+              : "wpa-display h-10 rounded-[5px] border-2 border-[#2B2A24] bg-[#B24C2B] px-4 text-xs font-bold text-[#F4EFE1] shadow-[2px_2px_0_#1F352B] transition hover:bg-[#C9683A] active:translate-x-[1px] active:translate-y-[1px]";
+
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm action"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setConfirmAction(null);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F352B]/80 p-4"
+          >
+            <div className="animate-notice-in w-full max-w-sm rounded-[6px] border-2 border-[#2B2A24] bg-[#F4EFE1] p-5 text-[#2B2A24] shadow-[5px_5px_0_#1F352B]">
+              <h2 className="wpa-display text-lg font-bold text-[#1F352B]">{title}</h2>
+              <p className="mt-1.5 text-xs font-medium text-[#2B2A24]/90">{body}</p>
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmAction(null)}
+                  className="wpa-tag wpa-display h-10 px-4 text-xs font-bold transition hover:bg-[#E6DEC8] active:translate-x-[1px] active:translate-y-[1px]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmAction}
+                  className={confirmButtonClass}
+                >
+                  {confirmLabel}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Clubhouse / Leaderboard / History / Profile Modal */}
       {clubhouseOpen && (
