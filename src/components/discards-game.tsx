@@ -976,6 +976,7 @@ export function DiscardsGame() {
       <>
         <CourseSelectScreen
           meta={meta}
+          history={history}
           localDateKey={localDateKey}
           resumableRound={resumableRound}
           newlyUnlockedCourses={newlyUnlockedCourses}

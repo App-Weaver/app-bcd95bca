@@ -205,6 +205,31 @@ export function mergeMetaProgress(
   return merged;
 }
 
+export function getTodaysBestDailyRound(
+  history: SavedRoundSummary[],
+  localDateKey: string,
+): SavedRoundSummary | null {
+  let best: SavedRoundSummary | null = null;
+  for (const round of history) {
+    if (
+      !round ||
+      round.courseId !== "daily-9" ||
+      round.dailyDate !== localDateKey ||
+      round.balanceVersion !== CURRENT_BALANCE_VERSION
+    ) {
+      continue;
+    }
+    if (
+      !best ||
+      round.totalStrokes < best.totalStrokes ||
+      (round.totalStrokes === best.totalStrokes && round.scoreVsPar < best.scoreVsPar)
+    ) {
+      best = round;
+    }
+  }
+  return best;
+}
+
 export function mergeRoundHistory(
   local: SavedRoundSummary[],
   cloud: SavedRoundSummary[],

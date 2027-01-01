@@ -18,14 +18,13 @@ import {
   Wind,
 } from "lucide-react";
 import {
-  getBestCourseStrokes,
-  getBestCourseVsPar,
   getCourse,
   getCourseName,
   getCourseTotalPar,
   getCourseUnlockStatus,
   STANDARD_COURSES,
 } from "@/lib/game/courses";
+import { getTodaysBestDailyRound } from "@/lib/game/meta";
 import { formatScoreVsPar } from "@/lib/game/physics";
 import type {
   CourseDefinition,
@@ -33,11 +32,13 @@ import type {
   CourseId,
   MetaProgress,
   RoundState,
+  SavedRoundSummary,
   StandardCourseId,
 } from "@/lib/game/types";
 
 type CourseSelectScreenProps = {
   meta: MetaProgress;
+  history: SavedRoundSummary[];
   localDateKey: string;
   resumableRound: RoundState | null;
   newlyUnlockedCourses: StandardCourseId[];
@@ -230,6 +231,7 @@ function CourseCard({
 
 export function CourseSelectScreen({
   meta,
+  history,
   localDateKey,
   resumableRound,
   newlyUnlockedCourses,
@@ -240,8 +242,7 @@ export function CourseSelectScreen({
   onDismissResumable,
   onOpenClubhouse,
 }: CourseSelectScreenProps) {
-  const dailyBestVsPar = getBestCourseVsPar(meta, "daily-9");
-  const dailyBestStrokes = getBestCourseStrokes(meta, "daily-9");
+  const todaysDailyBest = getTodaysBestDailyRound(history, localDateKey);
 
   const resumableStrokes = resumableRound
     ? resumableRound.holeScores.reduce((s, h) => s + h.strokes, 0)
@@ -382,11 +383,12 @@ export function CourseSelectScreen({
                     9 holes · Par {getCourseTotalPar(getCourse("daily-9", localDateKey))} · Same deck and effects, fresh seeded hole order and winds each
                     day.
                   </p>
-                  <p className="tabular-nums mt-1 text-xs font-extrabold text-[#B24C2B]">
-                    {dailyBestVsPar !== null && dailyBestStrokes !== null
-                      ? `Best Daily 9: ${dailyBestStrokes} (${formatScoreVsPar(dailyBestVsPar)})`
-                      : "No Daily 9 completed yet"}
-                  </p>
+                  {todaysDailyBest && (
+                    <p className="animate-notice-in tabular-nums mt-1 text-xs font-extrabold text-[#B24C2B]">
+                      Today&apos;s Best: {todaysDailyBest.totalStrokes} (
+                      {formatScoreVsPar(todaysDailyBest.scoreVsPar)})
+                    </p>
+                  )}
                 </div>
               </div>
               <button
